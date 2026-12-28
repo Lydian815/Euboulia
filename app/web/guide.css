@@ -40,3 +40,14 @@
 }
 @media(max-width:470px){.guide-chip .ico{display:none}.guide>footer .solid{min-width:0}}
 @media(max-height:600px){.guide-preview{display:none}.guide article{padding-block:16px;min-height:0}}
+
+.guide-parts{display:flex;gap:4px;flex-shrink:0;align-items:center}
+.guide-parts button{font-size:12px;padding:7px 5px;flex:1;white-space:nowrap}
+.guide-parts .lit{color:var(--accent);font-weight:650}
+.guide nav{overflow:auto;scrollbar-width:thin}
+.guide.tour nav{gap:3px;padding:12px}
+.guide.tour .guide-step{padding:8px 10px;flex:none}
+.guide.tour .guide-preview{height:78px}
+.guide.tour article{overflow:auto}
+@media(min-width:761px){.guide.tour .guide-body{height:min(520px,calc(100vh - 170px))}.guide.tour article{min-height:0}}
+@media(max-width:760px){.guide.tour .guide-step{padding:6px}.guide.tour nav{align-items:center}.guide.tour .guide-preview{display:flex}}

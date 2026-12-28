@@ -19,6 +19,10 @@ export function watch(next){
  job??=S.meta.job
  clearTimeout(timer)
  if(!job)return
+ if(next&&job.state==='done'&&job.added>0&&job.tourPending&&!S.meta.tourSeen&&job.library===S.meta.library){
+  sessionStorage.setItem('after-import','1')
+  return location.reload()
+ }
  const t=$('#job-label'),view=$('#task-status')
  if(t)t.textContent=job.state==='running'?(job.committed?tr("构建中 · 已入库"):`${tr("导入中 ·")} `+fmt(job.seen)):tr("牌库管理与导入")
  if(view)view.innerHTML=status(job)

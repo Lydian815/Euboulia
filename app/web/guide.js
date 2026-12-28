@@ -3,7 +3,7 @@ import {brand, english, tr} from './i18n.js'
 import {library} from './library.js'
 
 const pick=(zh,en)=>english?en:zh
-const chapters=[
+const intro=[
  {
   icon:'import', label:pick('导入手牌','Import hands'),
   title:pick('从一份 GG 牌谱开始','Start with a GG hand history'),
@@ -45,11 +45,70 @@ const chapters=[
   route:'/hands'
  }
 ]
+function example(step){
+ const examples=[
+  ['TXT / ZIP','import','library'],['Hero','layers','group'],['BB','chart','EV'],['Base + Extra','date','bb/100'],
+  ['Hero','sliders','BB'],['BB','flow','BTN · 3-Bet'],['X · B','flow','C · X'],['VPIP','layout','PFR'],
+  ['CO','bars','BTN'],['A♠ K♠','cards','▶'],['local','database','backup']
+ ]
+ const [a,i,b]=examples[step]
+ const label=x=>({library:pick('本地牌库','Library'),group:pick('分组','Group'),backup:pick('备份','Backup')})[x]||x
+ return '<span class="guide-chip">'+label(a)+'</span>'+icon(i,22)+'<span class="guide-chip">'+label(b)+'</span>'
+}
+const tour=[
+ ['database','/overview','核对数据','Check import','先核对牌库和样本','Check the library and sample',
+  '左上角的牌库名决定当前数据来源。在左下角打开「牌库管理与导入」，查看本批新增、重复和异常手数。若统计索引未完成，先补建再分析。','The library name at the top identifies your data. Open Libraries & Import to check new hands, duplicates and errors. Finish any pending index build before analysis.',
+  '回到盈利概览，先选 Hero 和全部时间。没有 Hero 标记时，改用「选玩家」找到自己的显示名。','On Overview, start with Hero and All time. If the histories lack Hero tags, select your screen name instead.',
+  '切换牌库会改变分析范围。按右上角的玩家和日期核对结果。','Changing libraries changes the sample. Check the player and dates at the top.'],
+ ['layers','/players','玩家与分组','Players & groups','区分账号、分组与全池','Choose an account, a group or the pool',
+  '打开「玩家与分组」，搜索昵称。点名字看单人统计，或把多名玩家加入同一组，再从顶部玩家选择器切换到该组。','Search Players & Groups by name. Click a name for individual stats, or group players and choose the group in the top selector.',
+  '用 Hero 管理自己的账号。选择全体合计可以研究整个牌池，选单人则只统计该玩家的结果。','Use Hero for your own accounts. Select the pool for population analysis, or one player to isolate their results.',
+  '同桌玩家的输赢会相抵。匿名显示名可能无法唯一识别真人。','Opposing results can cancel out. Anonymous labels may not identify unique people.'],
+ ['chart','/overview','盈利与 EV','Profit & EV','把四条曲线放在一起读','Read all four lines together',
+  '绿线为净盈利，蓝线为摊牌，红线为非摊牌，橙线为 All-in EV。点图例可隐藏单条曲线。','Green is net winnings, blue is showdown, red is non-showdown and orange is all-in EV. Toggle a legend item to hide a line.',
+  '拖动框选波动大的区间，再看手牌记录。比较不同级别时切换到 BB，核对 bb/100 和已知样本。','Drag over a swing and open Hand History. Use BB to compare stakes. Check bb/100 alongside the number of known results.',
+  'EV 反映全下后的权益调整。缺少结算信息时注意小计标记。','EV adjusts all-in outcomes for equity. Look for subtotal labels when results are incomplete.'],
+ ['date','/overview','抽水与手速','Rake & pace','看自己承担的费用和有效时长','Review your rake and pace',
+  '点净盈利数字查看明细。基础和 Extra 按每人对底池的净出资占比分摊。全池的 bb/100 以玩家手数为分母。','Open the net winnings details. Base and Extra rake are split by each player’s net contribution. Pool rates use player-hands.',
+  '选择个人和日期，对照有效时长与每小时手数。多桌同时打的时间不会按桌数重复累加。','Choose a player and dates to compare active time with hands per hour. Simultaneous tables do not multiply playing time.',
+  '净盈利已经扣除了抽水，无需再减一次。','Net results already include rake. Do not subtract it twice.'],
+ ['sliders','/overview','筛选与收藏','Saved filters','先定范围，再选决策','Start with the sample',
+  '用顶部筛选限制日期、级别、位置、筹码和摊牌条件。把经常看的范围保存到左侧「常用筛选」。','Use the top filters to narrow dates, stakes, positions, stacks and showdown status. Save frequent selections in the sidebar.',
+  '在线路分析里还能保存快捷组合。它保存场景和动作，应用时沿用顶部玩家和日期。','Line Analysis also saves quick presets. These store spots and actions while retaining the current player and dates.',
+  '结果为空时，先检查顶部条件是否和当前场景冲突。','For empty results, check for conflicting global filters.'],
+ ['flow','/research/lines','快捷筛选','Quick filters','试一次 BB 对 BTN 的 3-Bet','Try BB vs BTN 3-bets',
+  '在「快捷筛选」选盲位预设，或手动选我方 BB、开池 BTN、翻前 3-Bet。先看机会数，再看命中和频率。','Choose a blind preset, or set our seat to BB, opener to BTN and select 3-Bet preflop. Compare opportunities with hits and frequency.',
+  '选择「全部」取消场景限制。翻后试试 vs C-Bet，限定 IP 或 OOP，再按下注前底池百分比自定义区间。大库选好后点查询。','All clears the spot. Try vs C-Bet postflop, select IP or OOP and enter a range as a percentage of the pot before the bet. Run the query explicitly on large libraries.',
+  '标准六人桌，翻后限加注后单挑。位置可多选，IP/OOP 按翻后相对行动顺序判断。','Standard six-handed games, raised heads-up pots postflop. Select multiple seats. IP/OOP follows postflop order.','quick'],
+ ['sliders','/research/lines','手动线路','Manual lines','逐街搭出一条行动线','Build a decision sequence',
+  '切换到「手动线路」，从示例开始，按街编辑双方的动作和尺寸。点击步骤序号指定要分析的决策。','Switch to Manual lines. Start with an example, edit actions and sizes by street, then click a step number to select the target decision.',
+  '运行后分开看目标动作与完整线路。切换位置、下一步行动、范围或牌力，再展开明细回放。','Run it and compare the target with the full line. Break results down by position, next action, range or strength. Expand the hand list for replay.',
+  '牌力与范围按已知底牌回看，未知牌不等于弱牌。','Ranges and strength use known cards retrospectively. Unknown cards are not weak hands.','manual'],
+ ['layout','/popup','玩家统计','Player stats','用机会数判断百分比','Read percentages in context',
+  '先看 VPIP、PFR 和 3-Bet，再看 WTSD、W$SD 与 WWSF，分别了解入池、加注、摊牌和见翻牌后的赢牌情况。','Start with VPIP, PFR and 3-Bet. WTSD tracks showdown frequency after seeing a flop, W$SD tracks wins at showdown, and WWSF tracks wins after seeing a flop.',
+  '在位置表和翻后行动线之间比较。观察单加注底池和 3-Bet 底池时，注意分母不同。','Compare seats and postflop lines. Single-raised and 3-bet pots use different sets of opportunities.',
+  '小字是机会数，橙色提示样本不足 30 次。横线表示没有适用机会。','Small numbers show opportunities. Orange flags fewer than 30. A dash means no eligible opportunity.'],
+ ['bars','/positions','位置表现','Positions','从输赢找到要复盘的位置','Find a seat to investigate',
+  '用同一时间和级别比较各位置的手数、净盈利与赢率。先看样本量，再判断差异。','Compare hands, winnings and rates by seat at the same stakes and dates. Check sample sizes first.',
+  '例如大盲损失较多，可以回到快捷筛选，比较 BB 对 BTN 和 BB 对 SB，分别查看跟注与再加注。','For a large big-blind loss, compare BB vs BTN with BB vs SB in Quick filters and separate calls from raises.',
+  '盲位有强制投入，直接和按钮位比较盈利容易误判。','Blinds are forced bets. Compare like positions before drawing conclusions.'],
+ ['cards','/hands','手牌与回放','Hands & replay','从统计回到一手牌','Replay a decision',
+  '在手牌记录用 # 加完整牌号定位，或输入 AKs、22 等起手牌。打开一手，查看筹码、每街底池、公共牌与结算。','In Hand History, enter # and a full hand ID or a class like AKs or 22. Open a hand to review stacks, pots, boards and results.',
+  '切到牌桌回放，播放、暂停、拖动进度或跳街。从快捷筛选的「命中手牌」进入，会直接定位到目标动作。','Use Table replay to play, pause, seek or jump streets. Open a hit in Quick filters to jump directly to that decision.',
+  '收藏关键手牌，之后可以只看收藏。','Star interesting hands and filter to favorites later.'],
+ ['settings','/hands','导出与备份','Export & backup','留好牌库，随时回来复盘','Keep your data and return to review',
+  '在手牌记录里核对范围后导出。导出的记录可能含有牌号和玩家名，分享前请检查。','Check the sample before exporting hands. Review exports for player names and hand IDs before sharing.',
+  '左下角「设置」切换中英文。「使用教程」可以重看两段教学。更新软件时先退出，备份整个 local 文件夹。','Switch languages in Settings. Reopen either part from Getting started. Before updating, quit and back up the entire local folder.',
+  '导出结果不能替代完整牌库备份。','Keep a full library backup in addition to exports.']
+].map(([icon,route,zh,en,a,b,c,d,e,f,g,h,mode])=>({icon,route,label:pick(zh,en),title:pick(a,b),text:pick(c,d),action:pick(e,f),note:pick(g,h),mode}))
 const guideKey='guide-step'
 export function resumeGuide(){
  const saved=sessionStorage.getItem(guideKey)
  sessionStorage.removeItem(guideKey)
- if(saved!==null||!S.meta.guideSeen)showGuide(Number(saved)||0)
+ const after=sessionStorage.getItem('after-import')
+ sessionStorage.removeItem('after-import')
+ if(!S.meta.tourSeen&&(after||S.meta.tourPending)&&S.meta.hands)return showGuide(0,2,true)
+ if(saved!==null||!S.meta.guideSeen)showGuide(Number(saved)%100||0,Number(saved)>=100?2:1)
 }
 
 function illustration(step){
@@ -69,17 +128,23 @@ function illustration(step){
  }
 }
 
-export function showGuide(start=0){
+export function showGuide(start=0,part=1,automatic=false){
  if(top())return
+ const chapters=part===2?tour:intro
+ if(automatic){
+  S.meta.tourSeen=true
+  api('guide-seen',{part:2}).then(()=>{S.meta.guideSeen=true}).catch(e=>{S.meta.tourSeen=false;toast(e.message)})
+ }
  const panel=dialog(tr('使用教程'),'')
  panel.classList.add('guide-shade')
  const box=$('.drawer',panel)
  box.classList.add('guide')
+ if(part===2)box.classList.add('tour')
  let step=chapters[start]?start:0
  const jump=btn('guide-language',english?'简体中文':'English','','quiet')
  box.innerHTML=`<header>${emblem()}<strong>${brand}</strong><span class="spacer"></span>${jump}
  ${btn('close',icon('close'),'','ib',`aria-label="${tr('关闭')}"`)}</header>
- <div class="guide-body"><nav aria-label="${tr('使用教程')}"><h2>${tr('使用教程')}</h2>
+ <div class="guide-body"><nav aria-label="${tr('使用教程')}"><div class="guide-parts">${[pick('入门','Start'),pick('导入后','Review')].map((label,i)=>btn('guide-part',(i+1)+' · '+label,i+1,i+1===part?'btn lit':'quiet')).join('')}</div>
  ${chapters.map((c,i)=>btn('guide-step',icon(c.icon,17)+'<span>'+c.label+'</span>',i,'guide-step',`aria-label="${c.label}"`)).join('')}</nav>
  <article aria-live="polite" aria-atomic="true"></article></div>
  <footer>${btn('close',pick('跳过教程','Skip guide'),'','quiet guide-skip')}<span class="spacer"></span>
@@ -91,11 +156,13 @@ export function showGuide(start=0){
  function paint(){
   const c=chapters[step],last=step===chapters.length-1
   box.querySelectorAll('.guide-step').forEach((b,i)=>b.setAttribute('aria-current',i===step?'step':'false'))
-  const action=step===0?pick('去导入','Import hands'):pick('打开此页','Open page')
+  const action=c.route==='library'?pick('去导入','Import hands'):pick('打开此页','Open page')
   const link=(step===0||S.meta.hands)&&!last?btn('guide-open',action+icon('arrowout',14),'','quiet'):''
-  $('article',box).innerHTML=`<div class="guide-preview" aria-hidden="true">${illustration(step)}</div>
+  $('article',box).innerHTML=`<div class="guide-preview" aria-hidden="true">${part===2?example(step):illustration(step)}</div>
    <div class="guide-caption"><span>${step+1} / ${chapters.length}　·　${c.label}</span>${link}</div>
    <h2>${c.title}</h2><p>${c.text}</p><p>${c.action}</p><div class="guide-tip">${icon('info',15)}<span>${c.note}</span></div>`
+  $('article',box).scrollTop=0
+  $('.guide-step[aria-current=step]',box).scrollIntoView({block:'nearest',inline:'nearest'})
   back.disabled=step===0
   $('.guide-skip',box).textContent=last?tr('关闭'):pick('跳过教程','Skip guide')
   next.innerHTML=last?(S.meta.hands?pick('查看手牌','View hands'):pick('去导入手牌','Import hands')):pick('下一步','Next')+icon('next',16)
@@ -103,8 +170,12 @@ export function showGuide(start=0){
  }
  function open(){
   close()
-  if(!S.meta.hands||step===0)library()
-  else go(chapters[step].route)
+  const c=chapters[step]
+  if(!S.meta.hands||c.route==='library')library()
+  else{
+   if(c.mode)sessionStorage.setItem('lesson-mode',c.mode)
+   go(c.route)
+  }
  }
  function move(n){
   if(!chapters[n])return
@@ -117,6 +188,7 @@ export function showGuide(start=0){
   if(!b||b.disabled||!b.dataset.act?.startsWith('guide-'))return
   e.stopPropagation()
   switch(b.dataset.act){
+  case 'guide-part':if(Number(b.dataset.v)!==part){close();showGuide(0,Number(b.dataset.v))}break
   case 'guide-step':move(Number(b.dataset.v));break
   case 'guide-back':move(step-1);break
   case 'guide-open':open();break
@@ -125,7 +197,7 @@ export function showGuide(start=0){
    b.disabled=true
    try{
     await api('language',{language:english?'zh-CN':'en'})
-    if(panel.isConnected)sessionStorage.setItem(guideKey,String(step))
+    if(panel.isConnected)sessionStorage.setItem(guideKey,String(step+(part===2?100:0)))
     location.reload()
    }catch(err){b.disabled=false;toast(err.message)}
    break

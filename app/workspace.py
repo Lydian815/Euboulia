@@ -424,6 +424,11 @@ class Workspace:
                     if state=='done' and (self.task.get('added') or prepare_only):
                         self.epoch+=1
                         self.lines.clear();self.profiles.clear();self.summary.clear()
+                    if (state=='done' and not prepare_only and batch.get('added',0)>0
+                            and self.task.get('buildReady',True) and not (self.home/'tour-seen').exists()):
+                        try:(self.home/'tour-pending').write_text(str(key),encoding='utf8')
+                        except OSError:pass
+                        self.task['tourPending']=True
                     self.task.update(elapsed=round(time.monotonic()-self.started,2),state=state)
         self.worker=threading.Thread(target=execute,name='import',daemon=True)
         self.worker.start()
@@ -452,7 +457,7 @@ class Workspace:
             epoch=self.epoch
         try:
             reply=self.handle(op,body,event)
-            if op in ('lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
+            if op in ('quick','lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
                 with self.gate:
                     if self.epoch!=epoch:raise Stale('读取期间牌库或名单已变更，请重新打开当前版本。')
                 if event.is_set():raise InterruptedError()
@@ -556,6 +561,18 @@ class Workspace:
                     return rows
                 return stats.players(db,b,read)
             raw=b.get('scope') or {}
+            if op=='quick':
+                import quick
+                request=b.get('request')
+                tag=('quick',key,revision(db,key),json.dumps([raw,request],sort_keys=True,ensure_ascii=False))
+                with self.gate:
+                    if tag in self.profiles:return self.profiles[tag]
+                value=quick.calculate(db,identity.scope_for(db,raw),request)
+                with self.gate:
+                    if not event.is_set():
+                        self.profiles[tag]=value
+                        while len(self.profiles)>6:self.profiles.popitem(last=False)
+                return value
             if op=='lines':
                 import lines
                 request=b.get('request')

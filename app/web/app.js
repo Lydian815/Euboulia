@@ -1,5 +1,5 @@
 import {tr,brand,english,libraryLabel} from './i18n.js'
-import {renderLines} from './lines.js'
+import {renderAnalysis} from './quick.js'
 import {resumeGuide,showGuide} from './guide.js'
 import {showResults,resultsAction,openHand} from './results.js'
 import {players,pick,playerAction} from './players.js'
@@ -48,7 +48,7 @@ export async function api(op,body={},signal){
  const r=await fetch('/api/'+op,{method:'POST',headers,cache:'no-store',signal,keepalive:op==='guide-seen',body:JSON.stringify({...body,...(body.scope?{scope:{...body.scope,generation}}:{}),generation,session,scopeVersion,requestId})})
  const data=await r.json().catch(()=>({error:tr("本地服务响应格式异常")}))
  if(signal?.aborted||generation!==S.meta.generation)throw new DOMException(tr("已取消"),'AbortError')
- if(!r.ok&&[401,403,409].includes(r.status)&&op!=='meta'&&['overview','positions','players','player-names','hands','hand','bookmarks','chart-fees','basic-stats','lines'].includes(op)){
+ if(!r.ok&&[401,403,409].includes(r.status)&&op!=='meta'&&['overview','positions','players','player-names','hands','hand','bookmarks','quick','chart-fees','basic-stats','lines'].includes(op)){
  controller?.abort();close(true);S.names={};S.saved=[];S.recent=[];S.meta.generation=null
  $('#root').innerHTML=empty(esc(data.error||tr("牌库已更新，请重新打开。")),btn('reload',tr("重新打开牌库")))
  }
@@ -181,7 +181,7 @@ export async function render(){
  S.preset=undefined
  try{
 
- if(S.page==='/research/lines')await renderLines(ctx)
+ if(S.page==='/research/lines')await renderAnalysis(ctx)
  else if(!S.meta.hands)root.innerHTML=`<section class="start-screen"><span class="edition">${brand}</span><h1>${tr("导入第一批手牌")}</h1><p>${tr("选择 GG 现金桌手牌文件或文件夹，查看盈利、全下 EV 和个人抽水。所有数据保存在本机。")}</p>${btn('library',tr("打开牌库管理与导入"),'','btn solid')}<small>${tr("支持 TXT、ZIP 和含 raw 列的 CSV")}</small></section>`
  else if(S.page==='/players')await players(ctx)
  else await showResults(ctx)

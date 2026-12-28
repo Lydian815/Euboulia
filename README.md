@@ -19,7 +19,11 @@ Choose **简体中文** in the guide or change **Settings → Interface language
 
 ## Line Analysis and replay
 
-Choose **Line Analysis** in the sidebar. Start with a heads-up single-raised pot or use **By position** to include preflop play. Set a target by clicking its step number. Bet limits are inclusive percentages of the pot before the bet. The selected player or group applies to the target actor. Use **Save line** to reuse the sequence.
+After the first import that adds hands and finishes indexing, an 11-chapter walkthrough opens. Revisit it under **Getting started → 2 · Review**. Duplicate-only imports and index rebuilds do not start it.
+
+Choose **Line Analysis → Quick filters** for 42 presets or save a combination of your own. Try BB vs BTN, then select 3-Bet to see how often you reraised a direct open. The direct-open filter accepts all open sizes unless you specify one. The fixed player card uses its own open band of 2 to under 3.3 BB. Six players must be dealt in. Quick filters exclude antes, straddles and cash drops. Postflop requires a raised pot and two players entering the flop. Choose **All** for the first decision on that street. A facing size switches this to the response to the first bet. IP/OOP follows postflop order relative to the identified opponent. Stack bands and preset ranges exclude the upper endpoint. Custom size ranges include both endpoints. Use **Run query** above one million hands. Large, uncached searches can take time while histories are decoded.
+
+In **Manual lines**, start with a heads-up single-raised pot or use **By position** to include preflop play. Set a target by clicking its step number. Bet limits are inclusive percentages of the pot before the bet. The selected player or group applies to the target actor. Use **Save line** to reuse the sequence.
 
 **Target action** counts matches at the selected decision. **Full line** also checks the remaining steps against the same opportunities. Action profit adds the player's previous contributions back to net. EV differences use only hands with both values. The monthly graph, 13×13 range, hand strength and next action tabs use the complete filtered sample. Board and draw tags may overlap. Unknown hole cards stay separate. Including revealed cards introduces selection bias.
 
@@ -61,7 +65,11 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 左侧点击「玩家统计 Popup」打开独立统计页，可直接切换 Hero、全体合计、分组合计或搜索玩家。日期和牌局筛选与盈利概览共用。
 
-在左侧「线路分析」选择单挑单次加注池或指定位置。点步骤序号指定目标，下注上下限按行动前底池的百分比填写，包含两个端点。右上角选择的玩家或组限定目标行动者。可保存线路，下次重新载入。
+首次成功新增手牌并完成统计后，自动进入 11 节复盘教学。在左下角「使用教程 → 2 · 导入后」随时重看。仅导入重复手牌或补建索引不会触发。
+
+打开「线路分析 → 快捷筛选」，可使用 42 个预设，也能保存自己的组合。例如选 BB 对 BTN 再点 3-Bet，查看直接面对开池时再加注的频率。快捷筛选默认不限开池尺寸，固定玩家统计卡则使用 2 到不足 3.3 BB 的开池范围。限标准六人发牌，排除前注、抓盲和额外注入底池。翻后须翻前有加注且单挑进入翻牌。「全部」按本街首次决策，若指定面对下注尺寸则看对首次下注的回应。IP/OOP 以关键对手的翻后行动顺序判断。筹码和预设区间含下限、不含上限，自定义尺寸区间包含两端。超过一百万手时配好条件再点「查询」。大库首次查询可能需要读取大量牌谱，请留出解码时间。
+
+在「手动线路」中选择单挑单次加注池或指定位置。点步骤序号指定目标，下注上下限按行动前底池的百分比填写，包含两个端点。右上角选择的玩家或组限定目标行动者。可保存线路，下次重新载入。
 
 「目标动作」统计目标步是否命中，「完整线路」在相同机会中继续核对后续动作。动作收益等于整手净盈利加上目标动作前已投入的筹码。EV 差值仅使用两者都已知的手牌。盈亏曲线按月累计，翻前范围、牌力和下一步行动使用全部匹配样本。牌面和听牌标签可能重叠，事后亮牌存在选择偏差。实际查询时间取决于线路、筛选条件和索引覆盖情况。
 

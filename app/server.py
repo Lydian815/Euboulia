@@ -69,6 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             if op=='guide-seen':
                 if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
                 (self.server.home/'guide-seen').touch(exist_ok=True)
+                if msg.get('part')==2:(self.server.home/'tour-seen').touch(exist_ok=True)
                 return self.send(dict(guideSeen=True))
             if op=='language':
                 if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
@@ -76,7 +77,12 @@ class Handler(BaseHTTPRequestHandler):
             english=language(self.server.home)=='en'
             if op=='export':msg['english']=english
             data=self.server.workspace.call(op,msg)
-            if op=='meta':data=dict(data,guideSeen=(self.server.home/'guide-seen').is_file())
+            if op=='meta':
+                home=self.server.home
+                try:pending=(home/'tour-pending').read_text('utf8')==str(data.get('library'))
+                except (OSError,UnicodeError):pending=False
+                data=dict(data,guideSeen=(home/'guide-seen').is_file(),tourSeen=(home/'tour-seen').is_file(),
+                          tourPending=pending and bool(data.get('hands')))
             if english:data=messages.translate_response(op,data)
             self.send(data,'text/csv; charset=utf-8' if op=='export' else 'application/json; charset=utf-8')
         except Stale as exc:self.error(409,exc)

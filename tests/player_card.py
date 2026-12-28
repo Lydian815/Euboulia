@@ -74,6 +74,30 @@ def run(folder):
         w.call('import',dict(source='GG',path=str(file)))
         while w.job()['state']=='running':time.sleep(.1)
         assert w.job()['state']=='done' and w.job()['added']==1,w.job()
+        def quick(**kw):
+            return w.call('quick',dict(scope={},request=kw))
+        def count(**kw):
+            return quick(**kw)['groups'][0].get(0,{}).get('hits',0)
+        assert count(spot='open',action='RFI',me=['BTN'])==1
+        assert count(spot='open',relative='IP')==0
+        bb=dict(spot='vs',me=['BB'],opp=['BTN'],relative='OOP',effective=True,
+                depth=[[80,120]],size=dict(unit='open',lo=2.5,hi=2.5,inclusive=True))
+        assert count(**bb,action='Call')==1
+        assert count(**bb,action='3-Bet')==0
+        assert count(**dict(bb,relative='IP'))==0
+        assert count(**dict(bb,depth=[[0,100]]))==0
+        assert count(**dict(bb,depth=[[100,None]]))==1
+        assert count(stage=1,spot='v1',action='Call',relative='OOP',size=dict(unit='pct',lo=36.36,hi=36.37))==1
+        assert count(stage=1,spot='v1',size=dict(unit='pct',lo=36.36,hi=36.36,inclusive=True))==0
+        assert count(stage=1,spot='c1',action='C-Bet',relative='IP')==1
+        assert count(stage=2,spot='c2',action='Check',relative='IP')==1
+        assert count(stage=3,spot='c3')==0
+        r=quick(stage=3,spot='del3',action='Delayed C-Bet',pot='SRP')
+        assert r['groups'][7]['AA']['hits']==1 and r['groups'][8]['one_pair']['hits']==1
+        assert r['groups'][0][0]['net']==-8.5 and r['groups'][0][0]['profit']==-4
+        assert r['groups'][0][0]['pot']==9.5 and r['groups'][0][0]['ev']==-8.5
+        assert count(stage=3,spot='vl3',action='Call')==1
+        assert count(stage=3,spot='probe3',action='Check')==1
         hero=read({'subject':{'hero':True}})
         assert hero['players']==hero['hu']==hero['known']==1
         s=hero['stats']
