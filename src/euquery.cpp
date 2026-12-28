@@ -194,6 +194,29 @@ struct Encoder {
                 seats.push_back(s);
             }
             if(changed){h.ev=U(ev.size());ev.insert(ev.end(),adjusted.begin()+a,adjusted.begin()+b);}
+            if((r.mark&32767)%81 && ((r.mark&32767)/81)%4){
+                V v=na?field(actions,8,j,n):V{};
+                // Older v3 imports emitted an empty action tape for every
+                // placeholder. Recover from the original grammar, leaving
+                // actual dealt cards, templates and anomalies to Python.
+                S recovered;
+                if(v.empty() && nt){
+                    if(tape.empty()){
+                        dec.decode(zt,tape);
+                        require(tape.size()>=8 && tape.compare(0,4,"EUT1")==0 && get<U>(tape,4)==n,"history directory");
+                    }
+                    V text=field(tape,8,j,n);
+                    ggparser::Hand decoded;
+                    if(decoded.parse(text) && !decoded.has_dealt && decoded.n==int(b-a) &&
+                       decoded.bb==bb && decoded.mark==r.mark && decoded.drop>=0 && decoded.drop<=UINT32_MAX){
+                        put(recovered,U(decoded.drop));recovered+=decoded.events;v=recovered;
+                    }
+                }
+                require(v.empty() || (v.size()>=4 && (v.size()-4)%10==0),"event bytes");
+                require(events.size()+v.size()<(96u<<20),"event budget");
+                r.ex.pos=U(events.size());r.ex.len=U(v.size());
+                events.append(v);
+            }
             rows.push_back(r);
         }
     }
@@ -1173,5 +1196,396 @@ API int eq_interval(View* view,Plan* plan,Result* dest) noexcept{
     }RECOVER(0)
 }
 
+
+// Keep every possible opportunity, including target misses. The original
+// decision evaluator rechecks exact percentages and computes action profit.
+struct LineFilter {
+    U opens,calls,street,mask,prefix,lower,upper,shift,min,max;
+    bool ok(L mark)const{
+        U layout=U(mark&32767),pair=layout%81;
+        if(layout/81%4<street)return false;
+        U flags=U(mark>>15)&mask;
+        if(flags && flags!=prefix)return false;
+        if(!opens)return true;
+        if(!pair || pair>72)return false;
+        U o=(pair-1)/8,c=(pair-1)%8;if(c>=o)++c;
+        if(!(opens&(1u<<o))||!(calls&(1u<<c)))return false;
+        U depth=U(mark>>shift)&255,bet=U(mark>>33)&16383;
+        return (!depth||(depth>=min&&depth<=max)) && (!bet||(bet>=lower&&bet<=upper));
+    }
+};
+struct Hit {U id,block,row;};
+struct Matches {std::vector<Hit> rows;U eligible=0,examined=0;};
+struct Stream {
+    std::vector<Matches> sets;
+    size_t block=0,offset=0;
+    S data;
+    bool advance(){
+        while(block<sets.size() && offset>=sets[block].rows.size()){block++;offset=0;}
+        return block<sets.size();
+    }
+};
+API Stream* eq_candidates(View* view,Plan* plan,const LineFilter* request,L* totals) noexcept{
+    try{
+        auto& q=*view;const auto& f=*plan;validate(f);auto filter=*request;
+        require(filter.shift==47||filter.shift==55,"invalid role");
+        auto result=std::make_unique<Stream>();auto& sets=result->sets;sets.resize(q.blocks.size());
+        std::atomic<L> rows{0};
+        const bool simple=!f.players && !f.bb && !f.start && !f.end;
+        parallel(q.blocks.size(),f.nthreads,[&](U k,U){
+            f.check();const auto& b=q.blocks[k];if(!f.accept(b.batch))return;
+            auto& z=sets[k];
+            if(f.bb && (f.bb<b.hdr.bblo || f.bb>b.hdr.bbhi))return;
+            const bool sparse=f.players && f.sparse && f.sparse->owner==&q &&
+                !f.start && !f.end && !f.pot && !f.bb && f.low==2 && f.high==9;
+            if(sparse)z.eligible=b.hdr.n;
+            const U scans=sparse?U(f.sparse->blocks[k].size()):b.hdr.n;
+            for(U row=0;row<scans;row++){
+                U i=sparse?f.sparse->blocks[k][row]:row;
+                L x=b.marks[i];U n=U(x&32767)/2268+2;
+                if(!f.hand(simple?0:b.hands[i].bb,n,U(x&32767)/324%7))continue;
+                if(!simple&&!f.day(b.hands[i].day))continue;
+                if(!sparse)z.eligible++;
+                if(f.players){
+                    const Seat* s=b.group(i,n);U j=0;
+                    while(j<n && !f.member(s[j].pn,1))j++;
+                    if(j==n)continue;
+                }
+                z.examined++;
+                if(filter.ok(x))z.rows.push_back({b.hands[i].id,k,i});
+            }
+            require(rows.fetch_add(z.rows.size())+z.rows.size()<=30000000,"candidate memory cap");
+            std::sort(z.rows.begin(),z.rows.end(),[](Hit a,Hit b){return a.id<b.id;});
+        });
+        U last=0;totals[0]=totals[1]=totals[2]=0;
+        for(auto& s:sets){
+            totals[0]+=s.eligible;totals[1]+=s.examined;totals[2]+=s.rows.size();
+            if(!s.rows.empty()){
+                require(last<s.rows.front().id,"hand order");
+                last=s.rows.back().id;
+            }
+        }
+        return result.release();
+    }RECOVER(nullptr)
+}
+API const char* eq_fetch_report(View* q,Stream* z,U* bytes) noexcept{
+    try{
+        auto& data=z->data;data.clear();U emitted=0;
+        while(emitted++<2048 && data.size()<(2<<20) && z->advance()){
+            auto row=z->sets[z->block].rows[z->offset++];
+            const auto& b=q->blocks[row.block];U i=row.row;
+            const auto& h=b.hands[i];auto& ex=b.extra[i];
+            U n=b.count(i);auto s=b.group(i,n);
+            require(ex.pos<=b.hdr.na && ex.len<=b.hdr.na-ex.pos,"event range");
+            put(data,h.id);put(data,h.day);put(data,h.clock);put(data,h.bb);put(data,h.ref);put(data,n);
+            put(data,ex.len);data.append(ex.site,32);data.append(ex.board,16);
+            for(U j=0;j<n;j++){
+                put(data,s[j]);
+                put(data,b.adjusted(i,j,s[j].net/100.));
+            }
+            data.append(b.events+ex.pos,ex.len);
+        }
+        *bytes=U(data.size());return data.c_str();
+    }RECOVER(nullptr)
+}
+API void eq_fetch_close(Stream* s) noexcept{delete s;}
+
+
+// Generic postflop opener/caller automaton. Unknown formats and ambiguous
+// decisions are sent back in input order for the reference evaluator.
+using Code=uint16_t;
+using Key=std::array<Code,10>;
+struct Step {U street,role,verb,check,lo,hi;};
+struct Request {
+    U count,target,requireEnd,retrospective,group,roles,branch,filter,keep,dimension,code;
+    Step steps[64];
+};
+struct Dims {
+    Key value{};
+    U board=0,draw=0;
+    bool visible=false;
+};
+struct Decision {
+    int status=-1; // -1 reference, 0 excluded, 1 miss/miss, 2 hit/miss, 3 hit/hit
+    Dims dims;
+    int64_t net=0,profit=0;
+    double pot=0,ev=0;
+    bool show=false;
+    U bb=0;
+    bool known=false;
+};
+inline int howMany(U x){int n=0;while(x){n++;x&=x-1;}return n;}
+inline U window(int top){return top==3?0x100f:31u<<(top-4);}
+inline U bit(U code){return 1u<<code;}
+// Label dictionaries live next to the Python adapter in fast_view.py.
+// A zero code is an unavailable category, never an inference from showdown.
+inline bool dimensions(Dims& d,const Request& req,Seat s,const Extra& extra,U street,U ip){
+    d.value[3]=Code((s.bits&15)+1);d.value[6]=3;d.value[7]=Code(ip);
+    U rankCount[13]{},suitCount[4]{},suited[4]{},ranks=0;
+    L seen=0;bool unique=true;
+    const auto add=[&](U x){
+        U r=(x-1)/4,c=(x-1)%4;L mask=1ULL<<(x-1);
+        if(seen&mask)unique=false;
+        seen|=mask;
+        rankCount[r]++;suitCount[c]++;suited[c]|=bit(r);ranks|=bit(r);
+    };
+    U n=0;
+    for(U i=0;i<street+2;i++){
+        const char* p=extra.board+3*i;
+        if(!*p)break;
+        if(i && p[-1]!=' ')return false;
+        add(card(*p,p[1]));n++;
+    }
+    if(!n)d.board=1;
+    else if(req.group&1){
+        U pairs=0,trips=0,colors=0,flush=0;
+        for(auto x:rankCount){pairs+=(x>=2);trips|=(x>=3);}
+        for(auto x:suitCount){colors+=(x!=0);flush=std::max(flush,x);}
+        if(pairs)d.board|=bit(1);
+        if(pairs>1)d.board|=bit(2);
+        if(trips)d.board|=bit(3);
+        if(n==3)d.board|=bit(3+colors);
+        int longest=0;
+        for(int hi=3;hi<=12;hi++)longest=std::max(longest,howMany(ranks&window(hi)));
+        d.board|=bit(longest<2?7:longest==2?8:9);
+        if(longest>=3)d.board|=bit(10);
+        if(flush>=3)d.board|=bit(11);
+    }
+    d.draw=1u;
+    if(!req.retrospective || !s.hole)return true;
+    U a=s.hole&255,b=s.hole>>8;
+    if(a<1||b<1||a>52||b>52)return false;
+    if(a<b)std::swap(a,b);
+    add(a);add(b);
+    if(!unique)return true;
+    d.visible=true;
+    U ar=(a-1)/4,br=(b-1)/4;
+    d.value[4]=Code(1+(ar*13+br)*3+(ar==br?0:(a-1)%4==(b-1)%4?1:2));
+    d.value[5]=Code(a*256+b);
+    if(n<3 || !(req.group&6))return true;
+    U pairs=0,trips=0,quads=0,flush=0,flushed=0;
+    for(auto c:rankCount){pairs+=(c>=2);trips|=c==3;quads|=c==4;}
+    for(int j=0;j<4;j++)if(suitCount[j]>flush){flush=suitCount[j];flushed=suited[j];}
+    U gap=5,inside=0,ends[10]={},ne=0;bool sf=false,open=false;
+    for(int hi=3;hi<=12;hi++){
+        U w=window(hi),miss=w&~ranks;int left=howMany(miss);
+        gap=std::min(gap,U(left));if((flushed&w)==w)sf=true;
+        if(left==1){
+            if(miss&(bit(hi)|bit(hi==3?12:hi-4))){
+                U made=w&~miss;
+                for(U k=0;k<ne;k++)if(ends[k]==made)open=true;
+                ends[ne++]=made;
+            }else inside|=miss;
+        }
+    }
+    d.value[1]=sf?9:quads?8:trips&&pairs>=2?7:flush>=5?6:!gap?5:trips?4:pairs>=2?3:pairs?2:1;
+    if(n==5)return true;
+    U draw=0;
+    if(flush==4)draw|=bit(2);
+    if(gap==1){
+        draw|=bit(open?3:howMany(inside)>1?4:inside?5:6);
+        if(flush==4)draw|=bit(7);
+    }
+    if(n==3){
+        if(gap==2)draw|=bit(8);
+        if(flush==3)draw|=bit(9);
+    }
+    d.draw=draw?draw:bit(1);return true;
+}
+inline int seat_order(U pos,U count){
+    if(count>2)return pos>=7?int(pos)-7:!pos?2:pos>=4?int(pos)-1:-1;
+    return pos==8?0:pos==7?1:pos==6?2:-1;
+}
+struct Play {
+    long long committed=0,paid=0;
+    bool folded=false,allin=false;
+};
+inline int decide(const Block& b,U row,const Plan& f,const Request& req,Decision& out){
+    auto& h=b.hands[row];auto& ex=b.extra[row];U n=b.count(row);
+    auto s=b.group(row,n);
+    if(!ex.len || ex.len<4 || ex.pos>b.hdr.na || ex.len>b.hdr.na-ex.pos || (ex.len-4)%10 || ex.len>16384)return -1;
+    int index[128];std::fill(std::begin(index),std::end(index),-1);
+    for(U i=0;i<n;i++)index[s[i].bits>>9]=int(i);
+    int roles[2]{-1,-1};U step=0,street=0;
+    Play played[9]{};
+    int64_t high=0,increment=h.bb,acted=-1;
+    U role=req.steps[req.target].role;
+    const char* p=b.events+ex.pos;
+    int64_t pot=read<U>(p);
+    bool anchored=false;
+    int last=0;
+    for(U off=4;off<ex.len;off+=10){
+        const auto* e=p+off;
+        U tag=B(e[0]),verb=tag&15,st=tag>>4&3,id=B(e[1]),amt=read<U>(e+2),total=read<U>(e+6);
+        if(id>=128||index[id]<0||verb>9||st<street||tag&128)return -1;
+        int who=index[id];auto& x=played[who];
+        if(verb==3)return -1;
+        if(st!=street){
+            street=st;high=0;increment=h.bb;acted=-1;
+            for(auto& m:played)m.paid=0;
+        }
+        const bool action=verb>=4&&verb<=8;
+        if(!st && action){
+            if(verb==4&&roles[0]!=who&&roles[1]!=who){}
+            else if(verb==8 && roles[0]<0 && L(total)>=2ULL*h.bb)roles[0]=who;
+            else if(verb==6 && roles[0]>=0 && roles[1]<0 && who!=roles[0])roles[1]=who;
+            else return 0;
+        }
+        if(st&&action){
+            if(roles[0]<0||roles[1]<0)return 0;
+            if(!step){
+                for(U r=0;r<2;r++)if((req.roles&bit(r)) && !f.member(s[roles[r]].pn,4<<r))return 0;
+            }
+            if(step==req.count)return req.requireEnd?2:3;
+            auto& node=req.steps[step];
+            if(st!=node.street || roles[node.role]!=who)return anchored?2:0;
+            if(step==req.target){
+                auto actor=s[who];int other=roles[1-role];
+                if(!f.seat(actor.bits,actor.stack,h.bb)||(f.players&&!f.member(actor.pn,1)))return 0;
+                if(played[other].folded || x.folded || x.allin || actor.stack==none)return -1;
+                for(U j=0;j<n;j++)if(!played[j].folded && int(j)!=who && int(j)!=other)return -1;
+                int64_t remain=int64_t(actor.stack)-x.committed;
+                if(remain<=0)return -1;
+                int64_t face=high-x.paid;
+                bool responds=!played[other].allin;
+                bool legal=node.verb==4||node.verb==6?face>0:node.verb==5?face==0:
+                    node.verb==7?high==0&&responds:node.verb==8&&high>0&&remain>face&&(acted<0||high-acted>=increment)&&responds;
+                if(!legal)return 0;
+                int a=seat_order(actor.bits&15,n),z=seat_order(s[other].bits&15,n);
+                U ip=a<0||z<0?0:a>=z?1:2;
+                if(!dimensions(out.dims,req,actor,ex,st,ip))return -1;
+                out.ev=b.adjusted(row,who,actor.net/100.)*100/h.bb;
+                out.pot=double(pot)/h.bb;out.show=bool(actor.bits&16);
+                out.dims.value[8]=Code((h.day/10000)*12+(h.day/100)%100);
+                out.dims.value[9]=1; // end, or first decision after the target
+                for(U j=off+10;j<ex.len;j+=10){
+                    U t=B(p[j]),v=t&15;
+                    if(v>=4 && v<=8){out.dims.value[9]=Code(2+5*((t>>4)&3)+v-4);break;}
+                }
+                out.bb=h.bb;out.known=actor.net!=missing;out.net=actor.net;
+                out.profit=out.net+x.committed;anchored=true;
+            }
+            if(verb!=node.verb)return !anchored?0:step==req.target?1:2;
+            if(node.check){
+                if(pot<=0||!amt||pot>UINT32_MAX)return -1;
+                if(L(node.lo)*pot>100ULL*amt || L(node.hi)*pot<100ULL*amt)return !anchored?0:step==req.target?1:2;
+            }
+            last=++step==req.count?3:anchored?2:0;
+        }
+        int64_t delta=verb==9?-int64_t(amt):int64_t(amt);
+        x.committed+=delta;pot+=delta;
+        if(verb==4)x.folded=true;
+        if(tag&64)x.allin=true;
+        if(verb!=2&&verb!=4&&verb!=5)x.paid+=delta;
+        if(x.paid>high){
+            if(x.paid-high>=increment)increment=x.paid-high;
+            high=x.paid;
+        }
+        if(roles[role]==who && action)acted=high;
+    }
+    return last;
+}
+
+struct Aggregate {
+    L n=0,hits=0,known=0,visible=0;
+    int64_t money=0;
+    double profit=0,net=0,pot=0,squares=0;
+    L shown=0,won=0,shownKnown=0,shownWon=0,evKnown=0;
+    double ev=0,matchedNet=0;
+    void add(const Decision& d,bool hit){
+        n++;visible+=d.dims.visible;
+        if(hit){
+            hits++;pot+=d.pot;shown+=d.show;
+            if(!d.known)return;
+            double result=double(d.net)/d.bb;
+            if(std::isfinite(d.ev)){evKnown++;ev+=d.ev;matchedNet+=result;}
+            squares+=result*result;won+=d.net>0;shownKnown+=d.show;shownWon+=d.show&&d.net>0;
+            known++;money+=d.profit;profit+=double(d.profit)/d.bb;net+=double(d.net)/d.bb;
+        }
+    }
+};
+struct Pair {
+    Aggregate target,line;
+    void add(const Decision& d){target.add(d,d.status>=2);line.add(d,d.status==3);}
+};
+struct KeyHash {
+    size_t operator()(const Key& k)const noexcept{return Hash{}(read<L>((const char*)k.data()) ^ (read<L>((const char*)k.data()+8)*0x9e3779b97f4a7c15ULL));}
+};
+struct Reduced {
+    Pair all;
+    std::unordered_map<Key,Pair,KeyHash> groups;
+    L matched=0,left=0;
+    void count(const Decision& d,const Request& req){
+        all.add(d);
+        if(!req.group)return;
+        Key k{};
+        for(U i=0;i<10;i++)if(req.group&bit(i))k[i]=d.dims.value[i];
+        U boards=req.group&1?d.dims.board:1,draws=req.group&4?d.dims.draw:1;
+        for(Code b=0;boards;b++,boards>>=1)if(boards&1){
+            k[0]=b;
+            U ds=draws;
+            for(Code j=0;ds;j++,ds>>=1)if(ds&1){
+                k[2]=j;groups[k].add(d);
+            }
+        }
+    }
+};
+API const char* eq_reduce_report(View* view,Plan* plan,Stream* stream,const Request* request,U* bytes) noexcept{
+    try{
+        const View& q=*view;const Plan& f=*plan;validate(f);const auto& req=*request;
+        require(req.count&&req.count<=64 && req.target<req.count && req.group<1024 && req.dimension<=10 && !f.rivals,"line plan");
+        for(U i=0;i<req.count;i++){
+            auto& step=req.steps[i];
+            require(step.role<2 && step.street>=1 && step.street<=3 && step.verb>=4 && step.verb<=8,"line syntax");
+        }
+        auto& sets=stream->sets;
+        std::vector<std::vector<Decision>> partial(sets.size());
+        Reduced out;
+        U keep=req.keep;
+        for(U at=0;at<sets.size();){
+            U end=at,n=0;
+            while(end<sets.size() && n<300000)n+=U(sets[end++].rows.size());
+            parallel(end-at,f.nthreads,[&](U z,U){
+                f.check();U k=z+at;
+                auto& rows=sets[k].rows;auto& temp=partial[k];
+                temp.resize(rows.size());
+                for(U i=0;i<rows.size();i++){
+                    auto& row=rows[i];auto& d=temp[i];
+                    d.status=decide(q.blocks[row.block],row.row,f,req,d);
+                }
+            });
+            for(U k=at;k<end;k++){
+                auto& rows=sets[k].rows;U next=0;
+                for(U i=0;i<rows.size();i++){
+                    const auto& d=partial[k][i];
+                    if(d.status<0){rows[next++]=rows[i];continue;}
+                    if(!d.status)continue;
+                    bool hit=req.branch?d.status==3:d.status>=2;
+                    bool match=req.filter==0||(req.filter==1&&hit)||(req.filter==2&&!hit);
+                    if(match && req.dimension){
+                        U g=req.dimension-1;
+                        if(g==0 || g==2){
+                            U tags=g==0?d.dims.board:d.dims.draw;
+                            match=req.code<32 && (tags&bit(req.code));
+                        }else match=d.dims.value[g]==req.code;
+                    }
+                    if(match){
+                        if(keep){keep--;rows[next++]=rows[i];continue;}
+                        out.matched++;
+                    }
+                    out.count(d,req);
+                }
+                rows.resize(next);out.left+=next;
+                std::vector<Decision>().swap(partial[k]);
+            }
+            at=end;
+        }
+        S& data=stream->data;data.clear();
+        put(data,out.matched);put(data,out.left);put(data,out.all);
+        for(auto& group:out.groups){put(data,group.first);put(data,group.second);}
+        require(data.size()<=UINT32_MAX,"line groups");
+        *bytes=U(data.size());return data.data();
+    }RECOVER(nullptr)
+}
 
 }

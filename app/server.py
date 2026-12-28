@@ -9,7 +9,7 @@ from locations import data_folder,language,save_language
 import messages
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/'web'
-ROUTES={'/','/overview','/positions','/hands','/players','/popup'}
+ROUTES={'/','/overview','/positions','/hands','/players','/research/lines','/popup'}
 MIME={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8',
       '.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png'}
 ASSETS={'/'+f.name:f for f in WEB.iterdir() if f.is_file() and f.suffix in MIME}

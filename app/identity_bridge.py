@@ -81,7 +81,7 @@ def remove_link(db,body):
 def title(v):
     if not isinstance(v,str) or not v.strip() or len(v.strip())>100:raise ValueError('名称需为 1–100 个字符。')
     return v.strip()
-def scope_for(db,raw):
+def scope_for(db,raw,roles=None):
     if not isinstance(raw,dict):raise ValueError('筛选范围格式无效。')
     fields={'generation','subject','opponent','relation','start','end','positions','showdown','lo','hi','unit','mode','source'}
     if set(raw)-fields-scope_filters.FIELDS:raise ValueError('存在未支持的范围字段，已拒绝执行。')
@@ -101,7 +101,7 @@ def scope_for(db,raw):
     source=s.get('source','') or ''
     if source and not db.execute('SELECT 1 FROM main.players WHERE source=? LIMIT 1',(source,)).fetchone():
         raise ValueError('当前库没有此来源。')
-    if s.get('unit','BB') not in ['BB','USD'] or s.get('relation','table') not in ['table','vpip']:raise ValueError('未知的计价或交手模式。')
+    if s.get('unit','BB') not in ['BB','USD'] or s.get('relation','table') not in (['table','vpip','direct'] if roles is not None else ['table','vpip']):raise ValueError('未知的计价或交手模式。')
     if s.get('showdown') is not None and type(s['showdown'])!=bool:raise ValueError('摊牌条件无效。')
     for key in ('lo','hi'):
         if s.get(key) is not None and (type(s[key])!=int or s[key]<1):raise ValueError('无效的曲线区间。')
@@ -121,4 +121,6 @@ def scope_for(db,raw):
         s['subjectIds']=None
     else:s['subjectIds']=member(s.get('subject'))
     s['opponentIds']=member(s.get('opponent')) if s.get('opponent') else None
+    if roles and (not isinstance(roles,dict) or set(roles)-{'opener','caller'}):raise ValueError('角色只接受开池者和跟注者。')
+    s['roleIds']={k:member(v) if v else None for k,v in (roles or {}).items()}
     return s

@@ -40,7 +40,7 @@ const chapters=[
   icon:'cards',label:pick('逐手复盘','Review hands'),
   title:pick('找到一手牌，按街回放','Replay a hand street by street'),
   text:pick('在「手牌记录」输入 # 加完整牌号，或输入 AKs、22 等起手牌。点击结果，依次查看翻前、翻牌、转牌和河牌的行动。','Search Hand History with # followed by a full hand ID, or enter a starting hand such as AKs or 22. Open a result and step through each street.'),
-  action:pick('点星标收藏关键手牌，下次用「只看收藏」找回。也可以从「位置表现」点击某个位置，直接查看该位置的手牌。','Star hands you want to revisit, then use Favorites only to find them again. You can also click a seat under Positions to review hands from that position.'),
+  action:pick('点「牌桌回放」播放或暂停，也可拖动进度或直接跳街。在「线路分析」点步骤序号设定目标，运行后展开「手牌明细」，可直接回到目标动作。','Use Table replay to play, pause, seek or jump streets. In Line Analysis, click a step number to set your target. Run the line and expand Hand list to replay that decision.'),
   note:pick('左下角「使用教程」可随时重看。换电脑时先退出软件，再备份整个 local 文件夹。','Reopen this guide at the bottom left. Before moving computers, quit the app and back up the entire local folder.'),
   route:'/hands'
  }

@@ -16,11 +16,11 @@ using System.Reflection;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Euboulia")]
-[assembly: AssemblyDescription("Euboulia · 1.0.0")]
+[assembly: AssemblyDescription("Euboulia · 1.0.1")]
 [assembly: AssemblyProduct("Euboulia")]
-[assembly: AssemblyVersion("1.0.0.18")]
-[assembly: AssemblyFileVersion("1.0.0.18")]
-[assembly: AssemblyInformationalVersion("1.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
+[assembly: AssemblyFileVersion("1.0.1.0")]
+[assembly: AssemblyInformationalVersion("1.0.1")]
 
 namespace Euboulia {
     [DataContract]
@@ -39,7 +39,7 @@ namespace Euboulia {
         }
         internal static string Pick(string zh,string en){return English?en:zh;}
         internal static string Name {get{return Pick("Euboulia · 良谋","Euboulia");}}
-        internal static string Title {get{return Name+" · 1.0.0";}}
+        internal static string Title {get{return Name+" · 1.0.1";}}
     }
 
     internal sealed class LocalService : IDisposable {
@@ -229,7 +229,7 @@ namespace Euboulia {
                 if(!test)return;
                 for(int i=0;i<180 && !closing;i++){
 
-                    var ok=await view.ExecuteScriptAsync("!!document.querySelector('#content .headline,#content [data-act=library],#content .stats-page-card,#content .sheet')");
+                    var ok=await view.ExecuteScriptAsync("!!document.querySelector('#content .headline,#content [data-act=library],#content .stats-page-card,#content .la-step,#content .sheet')");
                     if(ok=="true"){
                         File.WriteAllText(Path.Combine(home,"desktop-check.txt"),"Euboulia desktop OK");
                         Close();return;

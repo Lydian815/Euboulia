@@ -3,6 +3,7 @@ export const brand=english?'Euboulia':'Euboulia · 良谋'
 export function tr(zh){return english?(messages[zh]??zh):zh}
 export const libraryLabel=name=>name==='本地牌库'?tr(name):name
 const messages={
+ "线路分析":"Line Analysis",
  "使用教程":"Getting started",
  "设置":"Settings",
  "界面语言":"Interface language",

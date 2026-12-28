@@ -9,11 +9,11 @@ function reset(){
 function select(ids){
  const names=ids.map(id=>S.names[id]||id)
  if(!names.length)return toast(tr("请先选择玩家"))
- return apply({mode:'label',source:'',subject:{ids},opponent:null},S.page==='/popup'?'/popup':'/overview')
+ return apply({mode:'label',source:'',subject:{ids},opponent:null},['/popup','/research/lines'].includes(S.page)?S.page:'/overview')
 }
 export function pick(){
  reset()
- const p=dialog(tr("选择玩家"),`<div class="fields"><input autofocus id="quick-search" placeholder="${tr("搜索昵称或 ID")}"><div class="row">${btn('player-pool',tr("全体合计"))}${btn('go',tr("玩家与分组"),'/players')}</div><div id="hits"></div></div>`)
+ const p=dialog(tr("选择玩家"),`<div class="fields"><input autofocus id="quick-search" placeholder="${tr("搜索昵称或 ID")}"><div class="row">${btn('player-pool',tr("全体合计"))}${btn('go',tr("玩家与分组"),'/players')}</div>${S.page==='/research/lines'?`<div class="row">${S.meta.hasHero?btn('line-hero','Hero'):''}${(S.meta.groups||[]).map(g=>btn('line-group',esc(g.name)+' · v'+g.version,g.id)).join('')}</div>`:''}<div id="hits"></div></div>`)
  const search=$('#quick-search',p),out=$('#hits',p)
  let seq=0,timer
  async function find(){
@@ -43,7 +43,8 @@ export async function players({root,api,signal}){
 }
 export async function playerAction(a,v){
  switch(a){
- case 'player-pool':return apply({subject:null,opponent:null,mode:'label',source:''},S.page==='/popup'?'/popup':'/overview')
+ case 'line-group':case 'line-hero':return apply({subject:a==='line-hero'?{hero:true}:{group:v},opponent:null,mode:'label',source:''},'/research/lines')
+ case 'player-pool':return apply({subject:null,opponent:null,mode:'label',source:''},['/popup','/research/lines'].includes(S.page)?S.page:'/overview')
  case 'player-card':{
   const scope={...blankScope(),subject:{ids:[v]}}
   return playerCard(scope,S.names[v],()=>apply(scope,'/overview',true))

@@ -216,6 +216,8 @@ int sqlite3_euframe_init(sqlite3 *db,char **err,const sqlite3_api_routines *api)
     if(vr!=SQLITE_OK)return vr;
     vr=sqlite3_create_function_v2(db,"eu_layouts",1,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,layouts,NULL,NULL,NULL);
     if(vr!=SQLITE_OK)return vr;
+    vr=sqlite3_create_function_v2(db,"eu_filter_ids",13,SQLITE_UTF8|SQLITE_DIRECTONLY,NULL,filter_ids,NULL,NULL,NULL);
+    if(vr!=SQLITE_OK)return vr;
     Cache *c=(Cache*)calloc(1,sizeof(Cache));
     if(!c)return SQLITE_NOMEM;
     c->refs=1;

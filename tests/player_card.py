@@ -40,7 +40,7 @@ Hero: bets $4
 B: calls $4
 *** SHOWDOWN ***
 B: shows [7d 7h] (a straight, Eight high)
-Hero: shows [As Ad] (a straight, Six high)
+Hero: shows [As Ad] (a pair of Aces)
 B collected $17 from pot
 *** SUMMARY ***
 Total pot $17.50 | Rake $0.50 | Jackpot $0 | Bingo $0 | Fortune $0 | Tax $0
@@ -92,6 +92,42 @@ def run(folder):
         zh,en=[w.call('export',dict(scope={},english=flag)).decode('utf-8-sig').splitlines() for flag in (False,True)]
         assert zh[0].startswith('来源,牌号,') and en[0].startswith('Source,Hand ID,')
         assert zh[1:]==en[1:]
+        # The denominator belongs to the selected decision, even when a later
+        # action misses. Include the integer limits of the 4 / 9.50 river bet.
+        sequence=[('flop','caller','check'),('flop','opener','bet'),('flop','caller','call'),
+                  ('turn','caller','check'),('turn','opener','check'),('river','caller','check'),
+                  ('river','opener','bet'),('river','caller','call')]
+        steps=[dict(street=s,actor=a,action=v) for s,a,v in sequence]
+        steps[6]['potPct']=[42,43]
+        request=dict(steps=steps,openers=['BTN'],callers=['BB'],targetStep=7,
+                     groupBy=['next_action'],requireEnd=True,status='hit')
+        def line(**kw):
+            return w.call('lines',dict(scope={'subject':{'hero':True}},request={**request,**kw}))
+        report=line()
+        x=report['target']['overall']
+        assert x['opps']==x['hits']==x['shown']==1 and x['won']==0
+        assert x['meanPot']==9.5 and x['profit']==-4 and x['net']==-8.5 and x['ev']==-8.5,x
+        assert report['target']['buckets'][0]['key']=={'next_action':'river.call'}
+        assert line(bucket={'next_action':'river.call'})['total']==1
+        assert line(groupBy=['month'])['target']['buckets'][0]['key']=={'month':'2025-01'}
+        assert line(groupBy=['starting_class'])['target']['buckets'][0]['key']=={'starting_class':'AA'}
+        assert line(groupBy=['made_hand'])['target']['buckets'][0]['key']=={'made_hand':'one_pair'}
+        row=report['evidence'][0]
+        hand=w.call('hand',dict(id=row['id'],pid=row['pid'],scope={}))
+        assert hand['actions'][row['decision']-1]['action']=='bet'
+        assert hand['dealt']=='As Ad' and hand['made']=='one_pair'
+        assert hand['actions'][2]['potBefore']==1.5
+        assert sum(1 for r in hand['participants'] if r.get('dealt'))==1
+        steps[-1]['action']='fold'
+        result=line(branch='fullLine',status='miss')
+        assert result['total']==1 and result['target']['overall']['hits']==1
+        assert result['fullLine']['overall']['hits']==0
+        steps[6]['potPct']=[0,42]
+        assert line()['target']['overall']['hits']==0
+        q=dict(targetStep=1,steps=[dict(street='preflop',actor='BTN',action='raise')],
+               skipPreflopFolds=True,groupBy=['position'])
+        assert w.call('lines',dict(scope={},request=q))['target']['overall']['hits']==1
+        print('Line analysis, grouped decisions, EV, hand history and playback data OK')
         print('Player card, preflop, showdown, scope and fixed lines OK')
     finally:w.stop()
 

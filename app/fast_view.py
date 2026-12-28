@@ -298,7 +298,7 @@ def _create(db,folder,key,spec,limits,cache,stop,notify,budget=None,observe=None
         finally:pool.shutdown(wait=True,cancel_futures=True)
         check(stop)
         st=tmp.stat()
-        head=dict(version=VERSION,signature=sig,count=count,batch=bid,bytes=st.st_size,mtime=st.st_mtime_ns,
+        head=dict(lineEvents=True,version=VERSION,signature=sig,count=count,batch=bid,bytes=st.st_size,mtime=st.st_mtime_ns,
                   footer=footer,blocks=blocks,seats=seats,levels=levels,players=players,seconds=round(time.perf_counter()-start,4))
         with desc.open('x',encoding='utf8') as f:
             desc_lease=scratch_guard.start(desc)
@@ -323,7 +323,7 @@ def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),by
     folder.mkdir(parents=True,exist_ok=True)
     specs=stamp(db)
     found={s[0]:(None if force else header(folder,key,s)) for s in specs}
-    missing=[s for s in specs if not found[s[0]]]
+    missing=[s for s in specs if not (found[s[0]] or {}).get("lineEvents")]
     if not missing:
         if os.environ.get('EUBOULIA_FAST_VIEW','1')=='0' or view(db) is not None:return found
         missing=list(specs)
@@ -373,6 +373,7 @@ def install(lib):
     api(lib,'eq_sparse',[P,P,U,U,U,P],P)
     api(lib,'eq_drop_sparse',[P],None)
     api(lib,'eq_positions',[P,P,P],I)
+    install_lines(lib)
     api(lib,'eq_profiles',[P,P,P,U],I)
     if hasattr(lib,'eq_chart'):install_chart(lib)
     if hasattr(lib,'eq_page'):install_list(lib)
@@ -678,6 +679,192 @@ def page(db,scope,body,page_size,page_no):
         db.last_reader='page'
         return int(totals[0]),int(totals[1]),dict(zip(keys[:totals[2]*2:2],keys[1:totals[2]*2:2])),ranked
     except READ_ERRORS as exc:return fallback(exc)
+
+
+def install_lines(lib):
+    api(lib,'eq_candidates',[P,P,P,P],P)
+    api(lib,'eq_fetch_report',[P,P,UP],P)
+    api(lib,'eq_fetch_close',[P],None)
+    if hasattr(lib,'eq_reduce_report'):api(lib,'eq_reduce_report',[P,P,P,P,UP],P)
+_LINES=struct.Struct('<7I32s16s')
+_SEAT=struct.Struct('<IIiHHd')
+_CARDS=['']+[rank+suit for rank in '23456789TJQKA' for suit in 'cdhs']
+def _route(db,v,p,stream,total,stop):
+    lib=engine()
+    size=U();players={}
+    if getattr(db,'aliases_active',False):
+        sql="""SELECT p.pn,coalesce(a.alias,p.id),p.kind='hero' OR (p.kind='account' AND p.name='Hero' COLLATE NOCASE)
+        FROM main.players p LEFT JOIN main.alias_links a ON a.pid=p.id"""
+    else:
+        sql="""SELECT p.pn,p.id,p.kind='hero' OR (p.kind='account' AND p.name='Hero' COLLATE NOCASE) FROM main.players p"""
+    try:
+        while total:
+            check(stop)
+            ptr=checked(lib.eq_fetch_report(v.handle,stream,C.byref(size)))
+            if not size.value:raise BadCache('线路索引缺失。')
+            data=C.string_at(ptr,size.value);pos=0
+            pack=[];required=set()
+            while pos<len(data):
+                hid,day,tick,bb,ref,n,width,site,board=_LINES.unpack_from(data,pos);pos+=_LINES.size
+                seats=[]
+                for j in range(n):
+                    pn,stack,net,bits,hole,ev=_SEAT.unpack_from(data,pos);pos+=_SEAT.size
+                    if pn not in players:required.add(pn)
+                    a,b=hole&255,hole>>8
+                    cards=(_CARDS[a]+' '+_CARDS[b]) if a and b else None
+                    seats.append((pn,bits>>9,frames.POSITIONS[bits&15],net/100 if net!=-2147483648 else None,
+                        (bits>>4)&1,cards,stack/100 if stack!=0xffffffff else None,ev if ev==ev else None))
+                events=data[pos:pos+width];pos+=width
+                if not events and not ((ref>>9)>0):raise BadCache('缺少压缩块号。')
+                if not events:
+                    events=db.execute('SELECT eu_actions(?)',(ref,)).fetchone()[0]
+                pack.append((hid,date_string(day,tick),site.rstrip(b'\0').decode('utf8'),bb/100,
+                    board.rstrip(b'\0').decode('ascii'),events,seats))
+            if required:
+                args=(json.dumps(list(required),separators=(',',':')),)
+                for pn,pid,hero in db.execute(sql+' WHERE p.pn IN (SELECT value FROM json_each(?))',args):
+                    players[pn]=pid,hero
+            for hid,ts,site,bb,board,events,group in pack:
+                seats={}
+                for pn,seat,posname,net,sd,cards,stack,ev in group:
+                    pid,hero=players[pn]
+                    seats[seat]=dict(hid=hid,seat=seat,pid=pid,position=posname,net=net,showdown=sd,cards=cards,stack=stack,hero=hero,ev=ev)
+                yield hid,ts,site,bb,board,events,seats
+                total-=1
+    finally:lib.eq_fetch_close(stream)
+def candidates(db,scope,q,wanted,stop,collect=None):
+    # Pair + prefix pruning only: never condition on a target or future action.
+    if (not scope.get('_packed') or not q.get('openers') or q['steps'][0]['street']!='flop'
+            or q['targetStep']<2):return
+    v=view(db)
+    if not v:return
+    try:
+        import store,lines
+        narrow=wanted is not None and len(wanted)<=4096
+        p=makeplan(db,dict(scope,subjectIds=wanted if narrow else None,heroOnly=False,opponentIds=None,relation='table'),v)
+        target=q['targetStep']-1
+        node=q['steps'][target]
+        opens=sum(1<<frames.POSITION[x] for x in q['openers'])
+        calls=sum(1<<frames.POSITION[x] for x in q['callers'])
+        k=min(6,target)
+        prior=q['steps'][:target]
+        pattern=sum(store.DECISION[x['action']]<<(3*j) for j,x in enumerate(prior[:k]))
+        bet=next((x for x in prior if x['action']=='bet'),{})
+        lower,upper=(1+min(16382,x) for x in bet.get('potPct',[0,16382]))
+        low=1+min(254,int(scope.get('minStack') or 0))
+        high=1+min(254,int(scope['maxStack'])) if scope.get('maxStack') is not None else 255
+        mask=(U*10)(opens,calls,lines.STREETS.index(node['street']),(1<<(3*k))-1,pattern,lower,upper,
+               47 if node['actor']=='opener' else 55,low,high)
+        lib=engine();totals=(L*3)()
+        stream=ensure(lib.eq_candidates(v.handle,C.byref(p),mask,totals),p)
+        try:
+            left=int(totals[2])
+            summary=None
+            if (left>=int(os.environ.get('EUBOULIA_LINES_REDUCE_AT','500')) and
+                    os.environ.get('EUBOULIA_LINES_REDUCE')!='0' and hasattr(lib,'eq_reduce_report') and
+                    (collect is None or hasattr(collect,'invalidate')) and
+                    scope.get('opponentIds') is None and scope.get('relation')!='direct' and
+                    (not q.get('bucket') or len(q.get('groupBy',[]))==1) and q.get('page',1)<=10000):
+                left,summary=reduce_line(db,v,scope,q,stream)
+                if collect is not None:collect.invalidate()
+                db.last_reader='line-reduce'
+            else:db.last_reader='line'
+            rows=_route(db,v,p,stream,left,stop)
+            db.last_candidates=totals[2];db.last_replay=left
+            return int(totals[0]) if narrow else None,int(totals[1]),rows,summary
+        except BaseException:
+            lib.eq_fetch_close(stream)
+            raise
+    except READ_ERRORS as exc:return fallback(exc)
+
+_LABELS=(
+    'unknown paired double_paired trips_board monotone two_tone rainbow disconnected semi_connected connected straight_heavy flush_heavy'.split(),
+    'unknown high_card one_pair two_pair three_of_a_kind straight flush full_house four_of_a_kind straight_flush'.split(),
+    'unknown none flush_draw open_ended double_gutshot gutshot one_ended combo_draw backdoor_straight_draw backdoor_flush_draw'.split(),
+    ('unknown',)+frames.POSITIONS,(),(),('unknown',)+scope_filters.POTS,('unknown','ip','oop'))
+def _dim(i,x):
+    if not x:return 'unknown'
+    if i==8:return f'{(x-1)//12:04}-{(x-1)%12+1:02}'
+    if i==9:
+        if x==1:return 'end'
+        st,verb=divmod(x-2,5)
+        return ('preflop','flop','turn','river')[st]+'.'+('fold','check','call','bet','raise')[verb]
+    if i==4:
+        n,kind=divmod(x-1,3);a,b=divmod(n,13)
+        ranks='23456789TJQKA'
+        return ranks[a]+ranks[b]+('','s','o')[kind]
+    if i==5:return _CARDS[x>>8]+_CARDS[x&255]
+    return _LABELS[i][x]
+def _line_code(i,value):
+    if value=='unknown':return 0
+    if i==4:
+        ranks='23456789TJQKA'
+        if len(value) in (2,3) and value[0] in ranks and value[1] in ranks and value[2:] in ('','s','o'):
+            code=1+(13*ranks.index(value[0])+ranks.index(value[1]))*3+('','s','o').index(value[2:])
+            if _dim(i,code)==value:return code
+    elif i==5:
+        if len(value)==4 and value[:2] in _CARDS and value[2:] in _CARDS:
+            return 256*_CARDS.index(value[:2])+_CARDS.index(value[2:])
+    elif i==8:
+        if len(value)==7 and value[:4].isdecimal() and value[4]=='-' and value[5:].isdecimal():
+            code=int(value[:4])*12+int(value[5:])
+            if 0<code<65536 and _dim(i,code)==value:return code
+    elif i==9:
+        for code in range(1,22):
+            if _dim(i,code)==value:return code
+    elif value in _LABELS[i]:return _LABELS[i].index(value)
+    return 65536 # a stale label cannot match any 16-bit category
+
+_REDUCED=struct.Struct('<4Qq4d5Q2d')
+def reduce_line(db,v,s,q,stream):
+    import lines,block_import
+    lib=engine()
+    p=makeplan(db,s,v)
+    groups=[lines.GROUPS.index(x) for x in q.get('groupBy',[])]
+    roles=0
+    if any(x is not None for x in s.get('roleIds',{}).values()):
+        names=[pn_list(db,s.get('roleIds',{}).get(k)) for k in lines.ROLES]
+        cap=max([p.nmask]+[max(x or [0])+1 for x in names])
+        if cap>32<<20:raise Unsupported('role mask')
+        flags=bytearray(cap)
+        if p.nmask:flags[:p.nmask]=C.string_at(p.flags,p.nmask)
+        for i,players in enumerate(names):
+            if players is None:continue
+            roles|=1<<i
+            for pn in players:flags[pn]|=4<<i
+        p.nmask=cap;p._flags=(C.c_ubyte*cap).from_buffer(flags);p.flags=C.addressof(p._flags)
+    req=[len(q['steps']),q['targetStep']-1,q.get('requireEnd',False),q.get('observationBasis')==lines.BASIS[1],
+         sum(1<<g for g in groups),roles,int(q.get('branch')=='fullLine'),
+         ('all','hit','miss','unknown').index(q.get('status','all')),q.get('page',1)*40]
+    req.extend((groups[0]+1,_line_code(groups[0],next(iter(q['bucket'].values())))) if q.get('bucket') else (0,0))
+    for x in q['steps']:
+        req.extend((lines.STREETS.index(x['street']),lines.ROLES.index(x['actor']),block_import.VERB[x['action']],
+                    int('potPct' in x),*x.get('potPct',[0,0])))
+    spec=(U*(11+6*64))(*req)
+    n=U()
+    ptr=ensure(lib.eq_reduce_report(v.handle,C.byref(p),stream,spec,C.byref(n)),p)
+    data=C.string_at(ptr,n.value)
+    selected,left=struct.unpack_from('<QQ',data)
+    at=16;result=[];key=()
+    while at<len(data):
+        if result:
+            codes=struct.unpack_from('<10H',data,at);at+=20
+            key=tuple(_dim(i,codes[i]) for i in groups)
+        sums=[]
+        for branch in range(2):
+            opp,hits,known,visible,money,profit,net,pot,squares,shown,won,shownKnown,shownWon,evKnown,ev,matchedNet=_REDUCED.unpack_from(data,at);at+=_REDUCED.size
+            sums.append(dict(hit=hits,miss=opp-hits,known=known,visible=visible,pot=pot,squares=squares,shown=shown,won=won,shownKnown=shownKnown,shownWon=shownWon,ev=ev,evKnown=evKnown,matchedNet=matchedNet,money=money,profit=profit if known else 0,net=net if known else 0))
+        result.append((key,sums))
+    return left,(selected,result)
+
+def add_reduced(tables,summary):
+    n,groups=summary
+    for key,pair in groups:
+        for row,c in zip(tables,pair):
+            if c['hit']+c['miss']:row[key].update(c)
+    overall=groups[0][1][0]
+    return n,overall['hit']+overall['miss']
+
 
 
 from array import array

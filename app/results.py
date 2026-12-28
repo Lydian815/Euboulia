@@ -346,6 +346,17 @@ def hand(db,scope,body):
         info['status']=why
         for p in people:p['equity']=info.get('shares',{}).get(p['seat'])
     else:info['status']='settlement'
+    from lines import strength
+    names_by_seat={int(m[1]):m[2] for m in store.SEAT.finditer(raw)}
+    for player in people:
+        name=names_by_seat.get(player['seat'])
+        if name:
+            cards=re.findall(r'^Dealt to '+re.escape(name)+r' \[('+store.CARD+' '+store.CARD+r')\]',raw,re.M)
+            if len(set(cards))==1:player['dealt']=cards[0]
+        board=re.findall(store.CARD,player['board'] or '')
+        hand=re.findall(store.CARD,player['cards'] or '')
+        if len(hand)==2 and len(board)==5 and len(set(board+hand))==7:
+            player['made']=strength(hand,board)[0]
     moves=store.actions(raw)
     pot=sum(store.money(v) for v in store.DROP.findall(raw.partition('*** SUMMARY ***')[0]))
     for x in moves:

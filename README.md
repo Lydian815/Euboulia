@@ -1,6 +1,6 @@
 # Euboulia · 良谋
 
-[**Download for Windows x64 · 下载 Windows 版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [简体中文](#中文说明) · [Release files](https://github.com/Lydian815/Euboulia/releases/tag/v1.0.0) · [GPL-3.0](LICENSE)
+[**Download for Windows x64 · 下载 Windows 版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [简体中文](#中文说明) · [Release files](https://github.com/Lydian815/Euboulia/releases/latest) · [GPL-3.0](LICENSE)
 
 ![Euboulia free poker tracker](posters/en/00-cover.png)
 
@@ -17,7 +17,17 @@ Free to use, with no subscription or sign-in. The application runs locally and k
 
 Choose **简体中文** in the guide or change **Settings → Interface language**. The preference applies to all libraries. Back up the entire `local` directory with the app closed. Keep that directory private.
 
+## Line Analysis and replay
+
+Choose **Line Analysis** in the sidebar. Start with a heads-up single-raised pot or use **By position** to include preflop play. Set a target by clicking its step number. Bet limits are inclusive percentages of the pot before the bet. The selected player or group applies to the target actor. Use **Save line** to reuse the sequence.
+
+**Target action** counts matches at the selected decision. **Full line** also checks the remaining steps against the same opportunities. Action profit adds the player's previous contributions back to net. EV differences use only hands with both values. The monthly graph, 13×13 range, hand strength and next action tabs use the complete filtered sample. Board and draw tags may overlap. Unknown hole cards stay separate. Including revealed cards introduces selection bias.
+
+Expand **Hand list** or select a row label to inspect hands. A line hit opens at the target action. From **Hands**, click a hand and select **Table replay**. Use Space to play or pause, arrow keys to step, or drag the timeline. Only cards recorded as dealt are shown before settlement. Existing libraries can rebuild the stats index. Query time depends on line, scope and index coverage.
+
 ## Performance
+
+The measurements below were taken with version 1.0.0, before the additional line index.
 
 The monitored 6.3 million hand ZIP import took 53.74 s on a Ryzen 9 9955HX laptop with 32 GB RAM. Basic statistics took 27.06 s to build. The backend averaged 8.3% CPU and 1.06 GB of RAM during the run.
 
@@ -37,7 +47,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.1。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
 首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
 
@@ -51,7 +61,15 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 左侧点击「玩家统计 Popup」打开独立统计页，可直接切换 Hero、全体合计、分组合计或搜索玩家。日期和牌局筛选与盈利概览共用。
 
+在左侧「线路分析」选择单挑单次加注池或指定位置。点步骤序号指定目标，下注上下限按行动前底池的百分比填写，包含两个端点。右上角选择的玩家或组限定目标行动者。可保存线路，下次重新载入。
+
+「目标动作」统计目标步是否命中，「完整线路」在相同机会中继续核对后续动作。动作收益等于整手净盈利加上目标动作前已投入的筹码。EV 差值仅使用两者都已知的手牌。盈亏曲线按月累计，翻前范围、牌力和下一步行动使用全部匹配样本。牌面和听牌标签可能重叠，事后亮牌存在选择偏差。实际查询时间取决于线路、筛选条件和索引覆盖情况。
+
+点行名或展开「手牌明细」可定位到目标动作。也可在「手牌记录」打开逐街牌谱，点「牌桌回放」。空格暂停或播放，左右键逐步回放，支持拖动进度、跳街和调速。结算前仅展示牌谱明确记录为发给玩家的底牌。
+
 进入「玩家与分组」，点击名字打开该玩家的全库统计，点「盈利曲线」可切换到该玩家的概览。在「盈利概览」点「玩家统计」则沿用当前玩家、分组和筛选条件。悬停或点击数字查看定义与样本，可按导入批次查看。老牌库若缺少索引，在「牌库管理与导入」中补建统计索引。
+
+宣传图的基准测试使用 1.0.0 版，当时尚未加入线路索引。
 
 ## 统计口径
 

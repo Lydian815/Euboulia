@@ -1,3 +1,4 @@
+import {mountReplay} from './replay.js'
 import {tr,english} from './i18n.js'
 import {playerCard,mountStats} from './player-card.js'
 import {feePanel} from './fees.js'
@@ -199,22 +200,16 @@ export async function openHand(id,pid,decision){
  const r=await api('hand',{id:+id,pid,scope:S.scope})
  if(!p.isConnected)return
  S.selectedHand=r.id
- const a=r.actions||[],names=[tr("翻前"),tr("翻牌"),tr("转牌"),tr("河牌")],streets=[...new Set(a.map(x=>x.street))]
- $('.drawbody',p).innerHTML=`<div class="fields"><div class="row"><h3>${esc(r.site_id)}</h3>${esc(r.date)}<span class="spacer"></span>${esc(r.player)}　${cell(r.net)} ${S.scope.unit}</div><small>${tr("牌桌")} ${esc(r.table)} ${tr("· 大盲 $")}${fmt(r.bb,2)} · ${r.balanced?tr("账本已核平"):tr("金额未完全核平")}</small>
- ${feePanel(r.raw,r.feeShare)}
+ $('.drawbody',p).innerHTML=`<div class="fields"><div class="row"><h3>${esc(r.site_id)}</h3>${esc(r.date)}<span class="spacer"></span>${esc(r.player)}</div><small>${tr("牌桌")} ${esc(r.table)} ${tr("· 大盲 $")}${fmt(r.bb,2)} · ${r.balanced?tr("账本已核平"):tr("金额未完全核平")}</small>
+
+ <div class="rp"></div>
+  ${feePanel(r.raw,r.feeShare)}
  <details><summary>${tr("显示终局牌面及事后底牌")}</summary><div class="row">${cards(r.board)}<small>${tr("终局牌面 · 底池 $")}${fmt(r.pot,2)}</small></div>
  ${r.allin?.stage?note(({preflop:tr("翻前"),flop:tr("翻牌"),turn:tr("转牌")})[r.allin.stage]+tr("全下 · 扣费后可分 $")+fmt(r.allin.netPot,2)+(r.allin.pots?` ${tr("· 分层计算，详见各池权益")}`:'')+` ${tr("· All-in EV 以")} `+S.scope.unit+` ${tr("显示")}`):r.participants.some(x=>x.showdown&&x.ev==null&&x.net!=null)?note(tr("这手牌的全下权益或边池分配无法可靠确认，相关座位的 EV 留空。")):''}
  ${(r.allin?.pots||[]).map((v,i)=>note((i?`${tr("边池")} `+i:tr("主池"))+' · $'+fmt(v.netPot,2)+' · '+Object.entries(v.shares).map(([s,x])=>`${tr("座位")} `+s+' '+pct(100*x)).join(' / '))).join('')}
  <div class="table-wrap"><table class="sheet"><thead><tr><th>${tr("位置")}</th><th>${tr("全桌座位")}</th><th>${tr("已知底牌")}</th><th>${tr("筹码 $")}</th><th>${tr("净额")}</th><th>${tr("权益")}</th><th>All-in EV</th></tr></thead><tbody>${r.participants.map(x=>`<tr><td>${esc(x.position)}</td><td>${esc(x.player)}</td><td>${cards(x.cards)}</td><td>${fmt(x.stack,2)}</td><td>${cell(x.net)}</td><td>${x.equity==null?'—':pct(x.equity*100)}</td><td>${cell(x.ev)}</td></tr>`).join('')}</tbody></table></div>
- </details><h3>${tr("逐街回放 · 动作金额 USD")}</h3><div class="row" id="streets"></div><div id="visible-board"></div><div id="actions"></div><details><summary>${tr("查看原始牌谱")}</summary><pre>${esc(r.raw)}</pre></details></div>`
- function street(i){
- $('#streets',p).innerHTML=streets.map((k,j)=>`<button class="btn ${j===i?'lit':''}">${({preflop:tr("翻前"),flop:tr("翻牌"),turn:tr("转牌"),river:tr("河牌")})[k]||esc(k)}</button>`).join('')
- ;[...$('#streets',p).children].forEach((b,j)=>b.onclick=()=>street(j))
- const cardsCount=({flop:3,turn:4,river:5})[streets[i]]
- $('#visible-board',p).innerHTML=cardsCount?cards(r.board?.slice(0,2*cardsCount)):''
- $('#actions',p).innerHTML=a.filter(x=>x.street===streets[i]).map(x=>`<div class="action-row ${x===a[decision-1]?"focus":""}"><span>${esc(x.name)}</span>${esc(({check:tr("过牌"),bet:tr("下注"),call:tr("跟注"),raise:tr("加注"),fold:tr("弃牌"),sb:tr("小盲"),bb:tr("大盲"),return:tr("退回"),ante:tr("前注"),straddle:tr("抓盲")})[x.action]||x.action)} ${x.allin?' · All-in':''}<small>${tr("动作前底池 $")}${fmt(x.potBefore,2)}${x.potPct!=null?' · '+pct(x.potPct):''}</small><b>${x.amount?fmt(x.amount,2):''}${x.total&&x.amount&&x.total!==x.amount?' → '+fmt(x.total,2):''}</b></div>`).join('')||tr("无可回放动作")
- }
- street(Math.max(0,streets.indexOf(a[decision-1]?.street)))
+ </details><details><summary>${tr("查看原始牌谱")}</summary><pre>${esc(r.raw)}</pre></details></div>`
+ mountReplay(p,r,decision,S.scope.unit)
  }catch(e){$('.drawbody',p).textContent=e.message}
 }
 async function positions({root,scope,api}){

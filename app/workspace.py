@@ -103,6 +103,8 @@ class Workspace:
         self.initialized=set()
         self.summary={}
         self.epoch=0
+        from line_index import LineIndex
+        self.lines=LineIndex()
         self.profiles=OrderedDict()
         self.index=self.home/'index-cache'
         if self.catalog.exists():
@@ -253,7 +255,7 @@ class Workspace:
                 self.initialized.discard(key)
                 maintenance.forget(self.index,key)
         self.epoch+=1
-        self.profiles.clear();self.summary.clear()
+        self.lines.clear();self.profiles.clear();self.summary.clear()
         return dict(ok=True,active=self.current)
     def _initial(self,key,gen,tag):
         data=maintenance.summary_read(self.index,key,tag,gen)
@@ -296,6 +298,9 @@ class Workspace:
             with closing(store.connect(self.path(key))) as db:
                 db.execute('BEGIN');identity.bind_views(db)
                 rec=self.snapshot(key,db)
+                if db.v2 and db.scans and rec['hands']:
+                    rec['lineUpgrade']=any(not (fast_view.header(self.index,key,spec) or {}).get('lineEvents')
+                                           for spec in fast_view.stamp(db))
                 formats=dict(FORMATS,sqlite=db.execute('PRAGMA user_version').fetchone()[0] if db.v2 else 1)
                 pinned=db.execute("""SELECT id,name,source FROM players WHERE id=(
                     SELECT value FROM sand_meta WHERE key='curve_hero') AND kind IN ('label','account')""").fetchone()
@@ -396,7 +401,7 @@ class Workspace:
                         with self.gate:
                             if batch['added']:
                                 self.epoch+=1
-                                self.profiles.clear();self.summary.clear()
+                                self.lines.clear();self.profiles.clear();self.summary.clear()
                             progress(dict(committed=True,message='手牌已入库，正在准备统计…',stage='prepare',
                                           importSeconds=round(time.monotonic()-self.started,3)))
                         try:
@@ -418,7 +423,7 @@ class Workspace:
                 with self.gate:
                     if state=='done' and (self.task.get('added') or prepare_only):
                         self.epoch+=1
-                        self.profiles.clear();self.summary.clear()
+                        self.lines.clear();self.profiles.clear();self.summary.clear()
                     self.task.update(elapsed=round(time.monotonic()-self.started,2),state=state)
         self.worker=threading.Thread(target=execute,name='import',daemon=True)
         self.worker.start()
@@ -447,7 +452,7 @@ class Workspace:
             epoch=self.epoch
         try:
             reply=self.handle(op,body,event)
-            if op in ('basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
+            if op in ('lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
                 with self.gate:
                     if self.epoch!=epoch:raise Stale('读取期间牌库或名单已变更，请重新打开当前版本。')
                 if event.is_set():raise InterruptedError()
@@ -487,7 +492,7 @@ class Workspace:
                                 db.execute("INSERT OR REPLACE INTO sand_meta VALUES('curve_hero',?)",(who,))
                         return self.meta()
                     if op in ('library-new','library-switch','alias-save','alias-remove','delete-group','import'):
-                        self.profiles.clear();self.summary.clear()
+                        self.lines.clear();self.profiles.clear();self.summary.clear()
                     if op=='library-new':
                         name=identity.title(b.get('name'))
                         if any(lib['name']==name for lib in self.data['libraries'].values()):raise ValueError('此牌库名称已存在。')
@@ -551,6 +556,12 @@ class Workspace:
                     return rows
                 return stats.players(db,b,read)
             raw=b.get('scope') or {}
+            if op=='lines':
+                import lines
+                request=b.get('request')
+                lines.validate(request)
+                s=identity.scope_for(db,raw,request.get('roles') or {})
+                return self.lines.run(db,revision(db,key),raw,s,request,event.is_set)
             s=identity.scope_for(db,raw)
             if op=='basic-stats':
                 import basic_stats
