@@ -1,0 +1,3 @@
+PRODUCT='Euboulia'
+SEMVER='1.0.0'
+VERSION=PRODUCT+' · '+SEMVER
