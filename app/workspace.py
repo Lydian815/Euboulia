@@ -295,6 +295,14 @@ class Workspace:
         if len(self.summary)>48:self.summary.clear()
         self.summary[gen]=dict(rec)
         return rec
+    def _activate(self,key):
+        # Browser origins can change on every launch. Keep the most recent library
+        # for each game in the local catalog, alongside the active library.
+        last=self.data.setdefault('lastModeLibrary',{})
+        for lib in (self.current,key):
+            last['mtt' if self.data['libraries'][lib].get('mtt') else 'cash']=lib
+        self.data['active']=key
+
     def meta(self):
         with self.gate:
             key=self.current
@@ -322,18 +330,21 @@ class Workspace:
             libraries=[]
             for k,item in self.data['libraries'].items():
                 count=rec['hands'] if key==k else None
+                multi,mtt=item.get('multi',False),item.get('mtt',False)
                 if key!=k and self.path(k).is_file():
                     try:
                         check_existing(self.path(k))
                         with closing(store.connect(self.path(k).as_uri()+'?mode=ro',uri=True)) as other:
                             count=maintenance.count(other)
+                            multi,mtt=other.multi,other.mtt
                     except (ValueError,OSError,sqlite3.Error):pass
-                libraries.append(dict(id=k,name=item['name'],multi=item.get('multi',False),mtt=item.get('mtt',False),active=k==key,hands=count,bytes=self.library_size(k)))
+                libraries.append(dict(id=k,name=item['name'],multi=multi,mtt=mtt,active=k==key,hands=count,bytes=self.library_size(k)))
             rec['trash']=[dict(id=k,name=t['item']['name'],hands=t['hands'],bytes=self.library_size(k),
                 at=t['at'],ticket=t['ticket']) for k,t in reversed(self.data.get('trash',{}).items())]
             item=self.data['libraries'][key]
             j=self.job()
             rec.update(library=key,name=item['name'],version=VERSION,formats=formats,libraries=libraries,
+                lastModeLibrary=dict(self.data.get('lastModeLibrary') or {}),
                 job=j if j['state']!='idle' and j.get('library')==key else None,
                 freeBytes=shutil.disk_usage(self.home).free,
                 capabilities={'数据域':'本机观察数据','身份':'来源内同显示名 / CSV 明确账号 / 可撤销改名关联',
@@ -581,14 +592,15 @@ class Workspace:
                         multi=mtt or b.get('multi') is True
                         self.setup(other,create=True,multi=multi,mtt=mtt)
                         def create():
-                            self.data['libraries'][other]=dict(name=name,multi=multi,mtt=mtt);self.data['active']=other
+                            self.data['libraries'][other]=dict(name=name,multi=multi,mtt=mtt)
+                            self._activate(other)
                         self.mutate(create);self.epoch+=1
                         return self.meta()
                     if op=='library-switch':
                         other=b['id']
                         if other not in self.data['libraries']:raise ValueError('未找到牌库。')
                         self.setup(other)
-                        self.mutate(lambda:self.data.update(active=other));self.epoch+=1
+                        self.mutate(lambda:self._activate(other));self.epoch+=1
                         return self.meta()
                     if op in ('import','prepare-stats'):return self.start(key,b,op=='prepare-stats')
                     if op in ('alias-save','alias-remove'):

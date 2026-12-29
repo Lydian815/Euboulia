@@ -71,6 +71,21 @@ class TournamentWorkspace(unittest.TestCase):
     def read(self,op,scope=None,**kwargs):
         return self.ws.call(op,dict(scope=scope or {},**kwargs))
 
+    def test_startup_remembers_separate_cash_and_mtt_targets(self):
+        # WPK and MTT use the same storage engine but belong to different modes.
+        other=self.ws.call('library-new',dict(name='Other tournament',mtt=True))
+        stars=self.ws.call('library-new',dict(name='WPK & Stars',multi=True))
+        self.ws.call('library-switch',dict(id=self.tournament))
+        self.ws.stop()
+        self.ws=workspace.Workspace(self.home)
+        meta=self.ws.call('meta',{})
+        self.assertEqual(meta['lastModeLibrary'],dict(cash=stars['library'],mtt=self.tournament))
+        self.assertEqual({l['id'] for l in meta['libraries'] if l['mtt']},
+                         {other['library'],self.tournament})
+        self.assertEqual({l['id'] for l in meta['libraries'] if not l['mtt']},
+                         {self.cash,stars['library']})
+        self.assertEqual(meta['hands'],3)
+
     def test_reopen_and_reimport(self):
         before = self.read('mtt-stats',dict(subject=HERO))
         self.assertEqual(before['summary']['chips'],1250)
@@ -204,6 +219,10 @@ class TournamentWorkspace(unittest.TestCase):
         index = fetch('/mtt')
         self.assertEqual(index,fetch('/mtt-hud'))
         self.assertIn(b'mtt.css',index)
+        self.assertIn(b'modes.css',index)
+        self.assertIn(b'showModes',fetch('/modes.js'))
+        for mode in ('cash','mtt'):
+            self.assertIn(b'<svg',fetch('/mode-'+mode+'.svg'))
         self.assertIn(b'renderMTT',fetch('/mtt.js'))
         self.assertIn(b'.mt-report',fetch('/mtt.css'))
         data = json.loads(fetch('/api/mtt-stats',dict(scope=dict(level=5,subject=HERO))))

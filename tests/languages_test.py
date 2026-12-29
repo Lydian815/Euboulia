@@ -42,7 +42,7 @@ class Languages(unittest.TestCase):
         for locale,table in tables.items():
             with self.subTest(locale=locale):
                 self.assertEqual(table.keys(),tables['fr'].keys())
-                for k in ('New GG MTT library','Tournament overview','Getting started'):
+                for k in ('New GG MTT library','Tournament overview','Getting started','Choose a game mode'):
                     self.assertTrue(table[k].strip())
                     self.assertNotEqual(table[k],k)
                 for v in table.values():

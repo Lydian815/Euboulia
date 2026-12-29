@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 116" width="168" height="116">
+  <defs>
+    <linearGradient id="gold">
+      <stop stop-color="#bd7325"/>
+      <stop offset=".1" stop-color="#f3be60"/>
+      <stop offset=".24" stop-color="#fff4bf"/>
+      <stop offset=".38" stop-color="#ffdf83"/>
+      <stop offset=".58" stop-color="#efb351"/>
+      <stop offset=".8" stop-color="#ca7726"/>
+      <stop offset=".95" stop-color="#ffe08a"/>
+      <stop offset="1" stop-color="#c3822b"/>
+    </linearGradient>
+    <linearGradient id="edge" x2="0" y2="1">
+      <stop stop-color="#fff7c7"/>
+      <stop offset=".26" stop-color="#ffe29a"/>
+      <stop offset=".58" stop-color="#f4b653"/>
+      <stop offset="1" stop-color="#b36925"/>
+    </linearGradient>
+    <linearGradient id="handle" x1=".13" y1="0" x2=".9" y2=".86">
+      <stop stop-color="#fff2ae"/>
+      <stop offset=".38" stop-color="#e8ad49"/>
+      <stop offset=".73" stop-color="#ffdf8a"/>
+      <stop offset="1" stop-color="#b2631d"/>
+    </linearGradient>
+    <linearGradient id="teal">
+      <stop stop-color="#153d38"/>
+      <stop offset=".19" stop-color="#3e776b"/>
+      <stop offset=".48" stop-color="#2b5a54"/>
+      <stop offset=".83" stop-color="#133733"/>
+      <stop offset="1" stop-color="#234e48"/>
+    </linearGradient>
+    <linearGradient id="leaf" x2=".68" y2="1">
+      <stop stop-color="#89b199"/>
+      <stop offset=".6" stop-color="#4c8978"/>
+      <stop offset="1" stop-color="#276757"/>
+    </linearGradient>
+    <radialGradient id="shade">
+      <stop stop-color="#664522" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#80552a" stop-opacity="0"/>
+    </radialGradient>
+    <path id="arm" d="M55 27C48 10 31 16 34 30C36 41 51 40 57 50Q60 55 55 57Q51 58 51 54"/>
+    <g id="grip" fill="none" stroke-linecap="round">
+      <use href="#arm" stroke="#be782a" stroke-width="6.4"/>
+      <use href="#arm" stroke="url(#handle)" stroke-width="4.6"/>
+      <path d="M52 23Q43 12 36 21M34 28Q34 36 49 42" stroke="#fff7c7" stroke-width="1.4"/>
+    </g>
+    <g id="sprig">
+      <path d="M0 0Q-6-5 0-14Q5-6 0 0" fill="url(#leaf)"/>
+      <path d="M0 0Q-6-5 0-14Q-1-5 0 0" fill="#447e6c"/>
+    </g>
+    <g id="laurel">
+      <path d="M59 98Q31 92 21 57" fill="none" stroke="#588774" stroke-width="1.35" stroke-linecap="round"/>
+      <use href="#sprig" transform="translate(22 60) rotate(-16)"/>
+      <use href="#sprig" transform="translate(26 70) rotate(-57)"/>
+      <use href="#sprig" transform="translate(27 71) rotate(10)"/>
+      <use href="#sprig" transform="translate(33 81) rotate(-70) scale(1.14)"/>
+      <use href="#sprig" transform="translate(34 81) rotate(-3) scale(1.1)"/>
+      <use href="#sprig" transform="translate(44 91) rotate(-91) scale(1.22)"/>
+      <use href="#sprig" transform="translate(45 91) rotate(-22) scale(1.12)"/>
+      <use href="#sprig" transform="translate(56 97) rotate(-104) scale(1.06)"/>
+      <use href="#sprig" transform="translate(55 96) rotate(-30) scale(.91)"/>
+    </g>
+    <path id="shine" d="M0-6Q.6-.6 5 0Q.6.6 0 6Q-.6.6-5 0Q-.6-.6 0-6Z"/>
+  </defs>
+  <ellipse cx="87" cy="103" rx="58" ry="10" fill="url(#shade)" opacity=".72"/>
+  <ellipse cx="84" cy="103" rx="39" ry="6" fill="url(#shade)"/>
+  <use href="#laurel"/>
+  <use href="#laurel" transform="translate(168) scale(-1 1)"/>
+  <use href="#grip"/>
+  <use href="#grip" transform="translate(168) scale(-1 1)"/>
+  <g stroke-linejoin="round">
+    <path d="M56 101L60 86H108L112 101Z" fill="url(#teal)" stroke="#153934" stroke-width="1.2"/>
+    <path d="M61 88L58 100M64 88L62 100" stroke="#8db6a3" stroke-opacity=".6"/>
+    <rect x="58" y="84" width="52" height="4.5" rx="1.8" fill="url(#teal)" stroke="#1a4842"/>
+    <rect x="54" y="100" width="60" height="4.8" rx="1.6" fill="url(#teal)" stroke="#153934"/>
+    <path d="M56 100.9H112M60 85H107" stroke="#9ec7ad" stroke-opacity=".6"/>
+    <rect x="70" y="90.8" width="28" height="7.1" rx="1" fill="url(#gold)" stroke="#714625" stroke-width=".8"/>
+    <path d="M72 92H96" stroke="#fff0ad"/>
+    <path d="M76 94.4H81M87 94.4H92" stroke="#b6772d"/>
+    <path d="M84 92.6L86 94.4L84 96.2L82 94.4Z" fill="#a36622"/>
+    <path d="M75 58H93L89 66Q87 77 97 80L99 83H69L71 80Q81 77 79 66Z" fill="url(#gold)" stroke="#b57424"/>
+    <path d="M80 73Q79 78 73 80" stroke="#fff4c0" stroke-width="1.25" fill="none"/>
+    <rect x="66" y="80.3" width="36" height="4.5" rx="2" fill="url(#edge)" stroke="#bb7824"/>
+    <rect x="75.5" y="63.2" width="17" height="5" rx="2.5" fill="url(#edge)" stroke="#b06a20"/>
+    <path d="M53 14H115C114 42 106 59 89 64Q84 65.4 79 64C62 59 54 42 53 14Z" fill="url(#gold)" stroke="#b77529" stroke-width="1.25"/>
+    <path d="M56 19C62 57 88 68 109 43Q101 61 87 63.5C68 66 57 43 56 19Z" fill="#b15a17" opacity=".33"/>
+    <path d="M59 18Q60 44 75 55Q64 43 65 18Z" fill="#fff9d1" opacity=".78"/>
+    <path d="M110 21Q109 42 96 54" fill="none" stroke="#fff2b3" stroke-width="1.55" stroke-linecap="round" opacity=".69"/>
+    <path d="M54 17Q84 21 114 17M55 21Q84 25 113 21" stroke="#ac631b" stroke-opacity=".53" fill="none"/>
+    <path d="M55 22Q84 26 113 22" stroke="#fff0ac" stroke-opacity=".85" fill="none"/>
+    <path d="M50 11Q84 5 118 11V15Q84 21 50 15Z" fill="url(#gold)" stroke="#b97222" stroke-width="1.2"/>
+    <ellipse cx="84" cy="11" rx="34" ry="3.5" fill="#af6523" stroke="#da9a41"/>
+    <ellipse cx="84" cy="11.6" rx="31.8" ry="2.6" fill="url(#gold)" opacity=".55"/>
+    <path d="M50 11Q84 18 118 11" fill="none" stroke="#fff5bd" stroke-width="1.7"/>
+    <circle cx="84" cy="39" r="14.6" fill="#a8581b" opacity=".59"/>
+    <circle cx="84" cy="38" r="14" fill="url(#edge)" stroke="#bd812c"/>
+    <circle cx="84" cy="38" r="11.9" fill="url(#teal)" stroke="#ffe9a6" stroke-width="1.1"/>
+    <path d="M84 29.6C81.6 32.5 76 35.4 76 39.5C76 43 80.6 44.8 83.2 41.5Q82.9 44 80.7 46H87.3Q85.1 44 84.8 41.5C87.4 44.8 92 43 92 39.5C92 35.4 86.4 32.5 84 29.6Z" fill="url(#gold)" stroke="#ffe8a0" stroke-width=".55"/>
+  </g>
+  <g fill="#e8ad4b">
+    <use href="#shine" transform="translate(21 29) scale(.8)"/>
+    <use href="#shine" transform="translate(147 24)"/>
+    <use href="#shine" transform="translate(137 12) scale(.53)"/>
+  </g>
+</svg>

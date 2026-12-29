@@ -238,7 +238,7 @@ namespace Euboulia {
                 if(!test)return;
                 for(int i=0;i<180 && !closing;i++){
 
-                    var ok=await view.ExecuteScriptAsync("!!document.querySelector('#content .headline,#content [data-act=library],#content .stats-page-card,#content .la-step,#content .sheet')");
+                    var ok=await view.ExecuteScriptAsync("!!document.querySelector('#mode-home [data-mode=cash]:enabled,#mode-home [data-mode=mtt]:enabled,#content .mt-report,#content .headline,#content [data-act=library],#content .stats-page-card,#content .la-step,#content .sheet')");
                     if(ok=="true"){
                         File.WriteAllText(Path.Combine(home,"desktop-check.txt"),"Euboulia desktop OK");
                         Close();return;

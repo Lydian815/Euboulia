@@ -2,6 +2,7 @@ import {tr,brand,english,libraryLabel,macOS,macHome,local as L,locale,languages,
 import {renderAnalysis} from './quick.js'
 import {updateButton,showUpdates,startUpdates} from './updates.js'
 import {resumeGuide,showGuide} from './guide.js'
+import {showModes} from './modes.js'
 import {renderMTT} from './mtt.js'
 import {showResults,resultsAction,openHand,curveTools} from './results.js'
 import {players,pick,playerAction} from './players.js'
@@ -195,6 +196,7 @@ function rail(){
  const settingsButton=btn('settings',icon('settings')+'<span>'+tr("设置")+'</span>','','import-nav settings-nav',`title="${tr("设置")}" aria-label="${tr("设置")}"`)
  const link=([p,t,i])=>btn('go',icon(i,19)+`<span>${t}</span>`,p,p===S.page?'chosen':'',`title="${t}" aria-label="${t}"${p===S.page?' aria-current="page"':''}`)
  return `<aside class="rail"><div class="brand-row"><span class="brand" title="${esc(S.meta.version)}">${emblem()}<b>Euboulia${locale==='zh-TW'?'<small>良謀</small>':english?'':'<small>良谋</small>'}</b></span>${ib('rail','window',tr("收起侧栏"))}</div>${ib('rail','window',tr("展开侧栏"),'','rail-toggle')}
+ ${btn('modes',icon('layers',15)+`<span>${S.meta.mtt?'CASH ⇄ <strong>MTT</strong>':'<strong>CASH</strong> ⇄ MTT'}</span>`,'','import-nav mode-back',`title="${L('选择游戏模式','Choose a game mode')}" aria-label="CASH / MTT"`)}
  <nav class="main-nav">${(S.meta.mtt?[...mttNav,...nav]:nav).map(link).join('')}</nav>
  <div class="rail-presets"><div class="save-head"><small>${tr("常用筛选")}</small>${ib('save','plus',tr("保存当前筛选"))}</div>${S.saved.slice(0,3).map((x,i)=>`<div class="bookmark">${btn('saved',icon('bookmark',16)+`<span>${esc(x.name)}</span>`,i,'')}${ib('remove','close',tr("移除"),i)}</div>`).join('')||btn('save',tr("＋ 保存当前范围"),'','quiet')}${S.saved.length>3?btn('more',tr("查看全部"),'','quiet'):''}</div>
  <div class="rail-bottom">${updateButton()}${macOS?`<div class="mac-settings">${settingsButton}${ib('mac-quit','power',tr('退出 Euboulia'))}</div>`:settingsButton}
@@ -285,6 +287,12 @@ async function action(a,v,b){
  if(a==='clear-scope')return clearScope(b.closest('[data-scope-key]').dataset)
  if(a==='player-pool'&&b.classList.contains('pool-x'))return clearScope({scopeKey:'subject'})
  switch(a){
+ case 'modes':
+  controller?.abort()
+  close(true)
+  history.replaceState(null,'','/')
+  location.reload()
+  return
  case 'guide':
   if(innerWidth<=760){S.fold=true;$('.layout').classList.add('folded')}
   return showGuide()
@@ -359,9 +367,12 @@ document.addEventListener('keydown',e=>{
  if(els.length&&document.activeElement===(e.shiftKey?els[0]:els.at(-1))){e.preventDefault();(e.shiftKey?els.at(-1):els[0]).focus()}
  }
  if(e.key==='Escape'&&top()){e.preventDefault();close()}
- else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();pick()}
+ else if(!$('#mode-home')&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();pick()}
 })
-window.addEventListener('popstate',()=>go(route()))
+window.addEventListener('popstate',()=>{
+ if($('#mode-home')||(!location.hash&&location.pathname==='/'))return location.reload()
+ go(route())
+})
 window.matchMedia('(max-width: 1099px)').addEventListener('change',e=>{S.fold=e.matches||read('fold',false);$('.layout')?.classList.toggle('folded',S.fold)})
 async function boot(){
  $('#root').innerHTML='<div class="boot">'+emblem()+`<b>${brand}</b><p>${tr("正在核对本地牌库与身份范围…")}</p></div>`
@@ -372,12 +383,16 @@ async function boot(){
   $('#root').innerHTML=empty(`<b>${tr('牌库保护模式')}</b><br>${esc(S.meta.recovery)}<br><br>${backup}<br>${tr('workspace.previous.json 只备份牌库清单，不包含任何手牌。')}`)
   return
  }
- if(!location.hash&&location.pathname==='/'&&pageName(read('page','')))S.page=read('page','')
+ if(!location.hash&&location.pathname==='/'&&!sessionStorage.getItem('lib-notice')&&S.meta.job?.state!=='running'){
+  showModes($('#root'),S.meta)
+  startUpdates()
+  return
+ }
  S.fold=innerWidth<1100||read('fold',false)
  const previous=read(key(),null)
  if(previous)Object.assign(S,previous,{scope:normalizeScope(previous.scope)})
  if(!S.meta.mtt&&mttNav.some(([p])=>p===S.page))S.page='/overview'
- if(S.meta.mtt&&(!location.hash||sessionStorage.getItem('curve-default')))S.page='/mtt'
+ if(sessionStorage.getItem('curve-default')||!location.hash&&location.pathname==='/')S.page=S.meta.mtt?'/mtt':'/overview'
  if(!previous||S.page==='/overview'&&(!location.hash||sessionStorage.getItem('curve-default'))){
   S.scope={...blankScope(),unit:S.scope.unit,subject:defaultHero()}
  }
