@@ -11,7 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from functools import lru_cache
 from datetime import datetime
-import import_pool,frames,allin,scope_filters,scratch_guard
+import import_pool,frames,allin,scope_filters,scratch_guard,line_cards
 
 ROOT=Path(__file__).resolve().parent
 P=C.c_void_p;U=C.c_uint32;I=C.c_int;L=C.c_uint64;UP=C.POINTER(U)
@@ -639,7 +639,7 @@ def install_lines(lib):
     api(lib,'eq_candidates',[P,P,P,P],P)
     api(lib,'eq_fetch_report',[P,P,UP],P)
     api(lib,'eq_fetch_close',[P],None)
-    if hasattr(lib,'eq_reduce_report'):api(lib,'eq_reduce_report',[P,P,P,P,UP],P)
+    if hasattr(lib,'eq_reduce_report_v104'):api(lib,'eq_reduce_report_v104',[P,P,P,P,U,UP],P)
 _LINES=struct.Struct('<7I32s16s')
 _SEAT=struct.Struct('<IIiHHd')
 _CARDS=['']+[rank+suit for rank in '23456789TJQKA' for suit in 'cdhs']
@@ -693,7 +693,7 @@ def candidates(db,scope,q,wanted,stop,collect=None):
     v=view(db)
     if not v:return
     try:
-        import store,lines
+        import store,lines,line_sizes
         narrow=wanted is not None and len(wanted)<=4096
         p=makeplan(db,dict(scope,subjectIds=wanted if narrow else None,heroOnly=False,opponentIds=None,relation='table'),v)
         target=q['targetStep']-1
@@ -704,7 +704,7 @@ def candidates(db,scope,q,wanted,stop,collect=None):
         prior=q['steps'][:target]
         pattern=sum(store.DECISION[x['action']]<<(3*j) for j,x in enumerate(prior[:k]))
         bet=next((x for x in prior if x['action']=='bet'),{})
-        lower,upper=(1+min(16382,x) for x in bet.get('potPct',[0,16382]))
+        lower,upper=line_sizes.bet_bounds(bet)
         low=1+min(254,int(scope.get('minStack') or 0))
         high=1+min(254,int(scope['maxStack'])) if scope.get('maxStack') is not None else 255
         mask=(U*10)(opens,calls,lines.STREETS.index(node['street']),(1<<(3*k))-1,pattern,lower,upper,
@@ -715,10 +715,10 @@ def candidates(db,scope,q,wanted,stop,collect=None):
             left=int(totals[2])
             summary=None
             if (left>=int(os.environ.get('EUBOULIA_LINES_REDUCE_AT','500')) and
-                    os.environ.get('EUBOULIA_LINES_REDUCE')!='0' and hasattr(lib,'eq_reduce_report') and
+                    os.environ.get('EUBOULIA_LINES_REDUCE')!='0' and hasattr(lib,'eq_reduce_report_v104') and
                     (collect is None or hasattr(collect,'invalidate')) and
                     scope.get('opponentIds') is None and scope.get('relation')!='direct' and
-                    (not q.get('bucket') or len(q.get('groupBy',[]))==1) and q.get('page',1)<=10000):
+                    q.get('page',1)<=10000):
                 left,summary=reduce_line(db,v,scope,q,stream)
                 if collect is not None:collect.invalidate()
                 db.last_reader='line-reduce'
@@ -732,10 +732,12 @@ def candidates(db,scope,q,wanted,stop,collect=None):
     except READ_ERRORS as exc:return fallback(exc)
 
 _LABELS=(
-    'unknown paired double_paired trips_board monotone two_tone rainbow disconnected semi_connected connected straight_heavy flush_heavy'.split(),
-    'unknown high_card one_pair two_pair three_of_a_kind straight flush full_house four_of_a_kind straight_flush'.split(),
-    'unknown none flush_draw open_ended double_gutshot gutshot one_ended combo_draw backdoor_straight_draw backdoor_flush_draw'.split(),
-    ('unknown',)+frames.POSITIONS,(),(),('unknown',)+scope_filters.POTS,('unknown','ip','oop'))
+    line_cards.TEXTURES,
+    line_cards.MADE,
+    line_cards.DRAWS,
+    ('unknown',)+frames.POSITIONS,(),(),('unknown',)+scope_filters.POTS,('unknown','ip','oop'),
+    (),(),*line_cards.LABELS)
+_LINE_KEY=struct.Struct('<'+str(len(_LABELS))+'H')
 def _dim(i,x):
     if not x:return 'unknown'
     if i==8:return f'{(x-1)//12:04}-{(x-1)%12+1:02}'
@@ -771,7 +773,7 @@ def _line_code(i,value):
 
 _REDUCED=struct.Struct('<4Qq4d5Q2d')
 def reduce_line(db,v,s,q,stream):
-    import lines,block_import
+    import lines,block_import,line_sizes
     lib=engine()
     p=makeplan(db,s,v)
     groups=[lines.GROUPS.index(x) for x in q.get('groupBy',[])]
@@ -790,19 +792,19 @@ def reduce_line(db,v,s,q,stream):
     req=[len(q['steps']),q['targetStep']-1,q.get('requireEnd',False),q.get('observationBasis')==lines.BASIS[1],
          sum(1<<g for g in groups),roles,int(q.get('branch')=='fullLine'),
          ('all','hit','miss','unknown').index(q.get('status','all')),q.get('page',1)*40]
-    req.extend((groups[0]+1,_line_code(groups[0],next(iter(q['bucket'].values())))) if q.get('bucket') else (0,0))
-    for x in q['steps']:
-        req.extend((lines.STREETS.index(x['street']),lines.ROLES.index(x['actor']),block_import.VERB[x['action']],
-                    int('potPct' in x),*x.get('potPct',[0,0])))
-    spec=(U*(11+6*64))(*req)
+    bucket=q.get('bucket') or {}
+    req.extend((q.get('observationStep',q['targetStep'])-1,
+                q.get('profitStep',q['targetStep'])-1,int(bool(bucket))))
+    req.extend(_line_code(i,bucket[k]) if k in bucket else 0 for i,k in enumerate(lines.GROUPS))
+    spec=line_sizes.pack(req,q['steps'],lines.STREETS,lines.ROLES,block_import.VERB)
     n=U()
-    ptr=ensure(lib.eq_reduce_report(v.handle,C.byref(p),stream,spec,C.byref(n)),p)
+    ptr=ensure(lib.eq_reduce_report_v104(v.handle,C.byref(p),stream,spec,C.sizeof(spec),C.byref(n)),p)
     data=C.string_at(ptr,n.value)
     selected,left=struct.unpack_from('<QQ',data)
     at=16;result=[];key=()
     while at<len(data):
         if result:
-            codes=struct.unpack_from('<10H',data,at);at+=20
+            codes=_LINE_KEY.unpack_from(data,at);at+=_LINE_KEY.size
             key=tuple(_dim(i,codes[i]) for i in groups)
         sums=[]
         for branch in range(2):

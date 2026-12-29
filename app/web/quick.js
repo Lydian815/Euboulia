@@ -1,3 +1,4 @@
+import {cardViews,cardLabel,cardOrder} from './line_cards.js'
 import {english} from './i18n.js'
 import {renderLines} from './lines.js'
 const L=(zh,en)=>english?en:zh
@@ -8,25 +9,26 @@ export function renderAnalysis(ctx){
  const modes=document.createElement('div'),content=document.createElement('div')
  modes.className='q-modes'
  root.replaceChildren(modes,content)
- if(ctx.scope.relation==='direct'||ctx.preset)manual=true
  if(sessionStorage.getItem('lesson-mode')){
   manual=sessionStorage.getItem('lesson-mode')==='manual'
   sessionStorage.removeItem('lesson-mode')
  }
+ if(ctx.scope.relation==='direct'||ctx.preset)manual=true
  let ctrl
  signal.addEventListener('abort',()=>ctrl?.abort(),{once:true})
- function mount(){
+ function mount(preset){
   ctrl?.abort()
   ctrl=new AbortController()
   const body=document.createElement('div')
   content.replaceChildren(body)
   modes.innerHTML=[L('快捷筛选','Quick filters'),L('手动线路','Manual lines')].map((v,i)=>`<button type="button" aria-pressed="${Number(manual)===i}">${v}</button>`).join('')
   modes.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(manual!==!!i){manual=!!i;mount()}})
-  const view={...ctx,root:body,signal:ctrl.signal}
+  const view={...ctx,root:body,signal:ctrl.signal,preset}
   if(manual)return renderLines(view)
   renderQuick(view)
  }
- return mount()
+ // Restore once. Later mode switches resume the edited line, including its target.
+ return mount(ctx.preset&&structuredClone(ctx.preset))
 }
 function renderQuick({root,scope,meta,apiCancelable,signal,openHand,toast:notify}){
  const favKey='euboulia.'+meta.library+'.quick.v1'
@@ -93,8 +95,20 @@ const rate=(a,n)=>n?fmt(a/n*100,1)+'%':'—'
 const money=n=>n==null?'—':(n>0?'+':'')+fmt(n,2)
 const color=n=>n>0?'good':n<0?'bad':''
 const btn=(k,v,t,c='',disabled=false,extra='')=>`<button type="button" data-k="${k}" data-v="${esc(v)}" class="${c}" ${disabled?'disabled':''} ${extra}>${t}</button>`
-const chip=(k,v,t,on,disabled=false)=>btn(k,v,t,'chip'+(on?' active':''),disabled,`aria-pressed="${on}"`)
-const opt=(k,items,value)=>`<select aria-label="${k}" data-choice="${k}">${Object.entries(items).map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
+function clearAttrs(k,index=''){
+ const hint=k==='spot'?L('右键取消场景及不再适用的条件','Right-click to clear this spot and incompatible filters'):L('右键取消此条件','Right-click to remove this filter')
+ return `data-quick-clear="${k}" data-index="${index}" title="${hint}"`
+}
+function chipClear(k,v){
+ if(k==='customSize')return clearAttrs('size')
+ if(k==='custom')return clearAttrs('depth',s.depth.findIndex(d=>!isStandard(d)))
+ if(v===''||v==='不限')return ''
+ if(k==='me'||k==='opp')return clearAttrs(k,s[k].indexOf(v))
+ if(k==='depth')return clearAttrs(k,s.depth.findIndex(d=>String(d)===String(depths[v])))
+ return clearAttrs(k)
+}
+const chip=(k,v,t,on,disabled=false)=>btn(k,v,t,'chip'+(on?' active':''),disabled,`aria-pressed="${on}" ${on?chipClear(k,v):''}`)
+const opt=(k,items,value)=>`<select aria-label="${k}" data-choice="${k}" ${k==='stack'&&value==='eff'?clearAttrs('effective'):''}>${Object.entries(items).map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
 const seats=['UTG','HJ','CO','BTN','SB','BB'],stages=['翻前','翻牌','转牌','河牌']
 const depths=[[0,40],[40,80],[80,120],[120,200],[200,null]]
 const depthName=([l,h])=>h===null?l+'+':(l?l+'–'+h:'< '+h)
@@ -295,14 +309,15 @@ function filters(){
  </div>`
 }
 function tags(){
- const tag=(k,t)=>btn('remove',k,t+' <span>×</span>','tag')
- return `<div class="selected"><span class="caption">已选条件</span>${s.me.length?tag('me','我方 '+s.me.join(' / ')):''}${s.effective&&!s.depth.length?tag('effective','有效筹码'):''}${s.opp.length?tag('opp',current()[1]+' '+s.opp.join(' / ')):''}${s.depth.length?tag('depth',(s.effective?'有效 ':'')+s.depth.map(depthName).join(' / ')+' BB'):''}
- ${btn('sceneEdit','',stages[s.stage]+' · '+spotName()+' '+icon('down',12),'tag')}${s.action?tag('action',s.action):''}
+ const tag=(k,t,i)=>btn('remove',k,t+' <span>×</span>','tag',false,clearAttrs(k,i))
+ return `<div class="selected"><span class="caption">已选条件</span>${s.me.map((x,i)=>tag('me','我方 '+x,i)).join('')}${s.opp.map((x,i)=>tag('opp',current()[1]+' '+x,i)).join('')}
+ ${s.effective?tag('effective','有效筹码'):''}${s.depth.map((d,i)=>tag('depth',depthName(d)+' BB',i)).join('')}
+ ${btn('sceneEdit','',stages[s.stage]+' · '+spotName()+' '+icon('down',12),'tag',false,s.spot!==allKey(s.stage)?clearAttrs('spot'):'')}${s.action?tag('action',s.action):''}
  ${['relative','pot'].map(k=>s[k]!=='不限'?tag(k,s[k]):'').join('')}${s.size?tag('size','面对 '+sizeText(s.size)):''}<span class="grow"></span>${btn('expand','',icon(expanded?'up':'down',15)+(expanded?'收起筛选':'展开筛选'),'subtle')}</div>`
 }
 let elapsed=0
 let data=null,key='',pending=null,timer,page=0,err='',previous=''
-const tabs=()=>({me:L('我方位置','Position'),opp:L('对手位置','Opponent'),ip:'IP / OOP',depth:L('筹码','Stack'),time:L('月度','Monthly'),cards:L('翻前范围','Range'),...(s.stage?{made:L('牌力','Strength')}:{}),hands:L('命中手牌','Hands')})
+const tabs=()=>({me:L('我方位置','Position'),opp:L('对手位置','Opponent'),ip:'IP / OOP',depth:L('筹码','Stack'),time:L('月度','Monthly'),cards:L('翻前范围','Range'),...(s.stage?{hand_profile:cardViews.hand_profile,hand_detail:cardViews.hand_detail,...(s.stage<3?{draw_class:cardViews.draw_class}:{}),made:L('传统牌型','Classic ranks')}:{}),hands:L('命中手牌','Hands')})
 function report(){
  if(!meta.hands)return L('请先导入手牌。','Import hands first.')
  if(!data){
@@ -313,7 +328,7 @@ function report(){
  const value=(v,d=2)=>v==null?'—':fmt(v,d)
  const metric=(a,b,c='')=>`<div><small>${a}</small><strong class="${c}">${b}</strong></div>`
  const metrics=metric(L('命中 / 机会','Hits / opportunities'),fmt(h)+' / '+fmt(n))+metric(L('命中率','Frequency'),rate(h,n))+
-  metric(L('净盈利 · BB','Net · BB'),z?.known?money(z.net):'—',color(z?.net))+
+  metric(L('命中净盈利 · BB','Net on hits · BB'),z?.known?money(z.net):'—',color(z?.net))+
   metric('bb/100',z?.known?money(100*z.net/z.known):'—',color(z?.net))+
   metric('EV bb/100',z?.evKnown?money(100*z.ev/z.evKnown):'—',color(z?.ev))+
   metric(L('决策收益 · BB/次','Action BB / hit'),z?.known?money(z.profit/z.known):'—',color(z?.profit))+
@@ -322,7 +337,7 @@ function report(){
  const madeLabels={unknown:'未知',high_card:'高牌',one_pair:'一对',two_pair:'两对',three_of_a_kind:'三条',straight:'顺子',flush:'同花',full_house:'葫芦',four_of_a_kind:'四条',straight_flush:'同花顺'}
  if(!labels[tab])tab='me'
  const bar=Object.entries(labels).map(([id,label])=>btn('tab',id,label,tab===id?'active':'')).join('')
- const mix=Object.entries(g[6]).map(([a,r])=>`<span>${a} <b>${rate(r.n,n)}</b> · ${fmt(r.n)}</span>`).join('')
+ const mix=n?`<small>${L('全部机会的动作分布','Action mix across all opportunities')}</small>`+Object.entries(g[6]).map(([a,r])=>`<span>${a} <b>${rate(r.n,n)}</b> · ${fmt(r.n)}</span>`).join(''):''
  let body=''
  if(!n)body=`<p>${L('当前范围内没有匹配的机会。可放宽位置、尺寸或全局筛选。','No matching opportunities. Try wider positions, sizes or global filters.')}</p>`
  else if(tab==='hands'){
@@ -335,12 +350,12 @@ function report(){
    return `<div style="--weight:${Math.round(56*Math.sqrt((r?.hits||0)/max))}%" title="${rate(r?.hits,r?.n)}">${name}<small>${r?fmt(r.hits)+'/'+fmt(r.n):'–'}</small></div>`
   }).join('')).join('')+'</div>'+L('命中 / 机会 · 底牌未知 ','Hits / opportunities · Unknown cards ')+fmt(g[7].unknown?.hits||0)
  }else{
-  const group=g[{me:1,opp:2,ip:3,depth:4,time:5,made:8}[tab]]
+  const group=g[{me:1,opp:2,ip:3,depth:4,time:5,made:8,hand_detail:9,hand_profile:10,draw_class:11}[tab]]
   const row=(label,r)=>`<tr><td>${label}</td><td>${fmt(r.hits)}</td><td>${fmt(r.n)}</td><td>${rate(r.hits,r.n)}</td><td class="${color(r.net)}">${r.known?money(r.net):'—'}</td><td>${r.known?money(100*r.net/r.known):'—'}</td><td>${r.evKnown?money(100*r.ev/r.evKnown):'—'}</td><td>${r.hits?value(r.pot/r.hits):'—'}</td><td>${rate(r.sdWon,r.sdKnown)}</td></tr>`
-  const rows=Object.entries(group).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(tab==='made'&&!english?madeLabels[k]||k:k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
+  const rows=Object.entries(group).sort(([a],[b])=>cardOrder(tab,a)-cardOrder(tab,b)).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(cardViews[tab]?(cardLabel(k)||k):tab==='made'&&!english?madeLabels[k]||k:k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
   body=`<div class="q-scroll"><table><thead><tr>${[labels[tab],L('命中','Hits'),L('机会','Opps'),L('频率','Freq.'),L('净 BB','Net BB'),'bb/100','EV bb/100',L('行动前 BB','Pot BB'),'W$SD'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody><tfoot>${row(L('合计','Total'),z)}</tfoot></table></div>`
  }
- return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
+ return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards','hand_profile','hand_detail','draw_class'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
 }
 function cancel(){
  clearTimeout(timer);timer=null;pending?.abort();pending=null
@@ -353,7 +368,7 @@ function update(){
 async function run(){
  cancel()
  const ctl=pending=new AbortController()
- err='';update()
+ data=null;err='';update()
  try{
   const started=performance.now()
   const result=await apiCancelable('quick',{scope,request:{...s,page:page-page%10,prefetch:true}},ctl.signal)
@@ -437,7 +452,7 @@ function scene(k,a){
  if(['opp','ip'].includes(tab)&&noOpp(k))tab='me'
 }
 function toggle(list,v){return v===''?[]:list.includes(v)?list.filter(x=>x!==v):[...list,v].sort((a,b)=>seats.indexOf(a)-seats.indexOf(b))}
-function action(k,v){
+function action(k,v,index){
  switch(k){
  case 'close':return dlg.close()
  case 'save':return save()
@@ -471,7 +486,13 @@ function action(k,v){
  case 'spot':{const [_,spot,act]=shortcuts(s.stage)[v];scene(spot,act);break}
  case 'action':case 'pot':case 'relative':s[k]=v;break
  case 'size':s.size=v===''?null:presetSize(sizeMode(s.spot),+v);if(s.size&&/^any/.test(s.spot)&&['Check','Bet'].includes(s.action))s.action='';break
- case 'remove':s[v]=v==='effective'?false:v==='size'?null:['me','opp','depth'].includes(v)?[]:v==='action'?'':'不限';break
+ case 'remove':
+  if(v==='spot'){
+   const spot=allKey(s.stage)
+   scene(spot,scenes[spot][2].includes(s.action)?s.action:'')
+  }else if(Array.isArray(s[v]))s[v]=s[v].filter((_,i)=>i!==Number(index))
+  else s[v]=clean()[v]
+  break
  case 'narrow':if(tab==='ip'){s.relative=v;break}if(tab==='depth'){const [l,h]=depths[v];s.depth=s.depth.length?s.depth.filter(d=>d[0]<(h??Infinity)&&(d[1]??Infinity)>l).map(d=>[Math.max(l,d[0]),Math.min(h??Infinity,d[1]??Infinity)===Infinity?null:Math.min(h??Infinity,d[1]??Infinity)]):[[l,h]]}else s[tab]=[v];break
  }
  draw()
@@ -484,6 +505,12 @@ panel.addEventListener('input',e=>{
  translate(list)
  panel.querySelectorAll('[data-k=group]').forEach(b=>b.classList.toggle('active',!search&&groupIndex===+b.dataset.v))
 })
+root.oncontextmenu=e=>{
+ const b=e.target.closest('[data-quick-clear]')
+ if(!b||b.disabled)return
+ e.preventDefault()
+ action('remove',b.dataset.quickClear,b.dataset.index)
+}
 root.onclick=e=>{
  const b=e.target.closest('[data-k]')
  if(!b||b.disabled)return
@@ -495,7 +522,7 @@ root.onclick=e=>{
  if(k==='more'){page+=Number(v);draw();if(!data&&!pending&&!timer)run();return}
  if(k==='run'){if(meta.hands&&!pending)run();return}
  if(k==='cancel'){cancel();update();return}
- action(k,v);translate(dlg)
+ action(k,v,b.dataset.index);translate(dlg)
 }
 panel.onchange=e=>{if(e.target.dataset.choice==='stack')action('stack',e.target.value)}
 dlg.onkeydown=e=>e.stopPropagation()

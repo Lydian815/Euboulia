@@ -4,18 +4,20 @@ import re
 from collections import Counter, defaultdict
 import store
 import scope_filters
+import line_sizes
+import line_cards
+from line_cards import texture, strength
 
 STREETS = ('preflop','flop','turn','river')
-POSITIONS = ('UTG','HJ','CO','BTN','SB','BB')
+POSITIONS = ('UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB')
 ACTIONS = ('fold','check','bet','raise','call')
-GROUPS = ('board_texture','made_hand','draw','position','starting_class','combo','pot_type','in_position','month','next_action')
+GROUPS = ('board_texture','made_hand','draw','position','starting_class','combo','pot_type','in_position','month','next_action')+tuple(line_cards.GROUPS)
 BASIS = ('decision_time','retrospective_known_hole_cards')
 ROLES = ('opener','caller')
 RANKS = '23456789TJQKA'
-WINDOWS = [frozenset((14,2,3,4,5))]+[frozenset(range(i-4,i+1)) for i in range(6,15)]
 
 def validate(q):
-    allowed = {'perspectiveRef','openers','callers','steps','requireEnd','skipPreflopFolds','targetStep','groupBy','roles','observationBasis','page','branch','bucket','status'}
+    allowed = {'perspectiveRef','openers','callers','steps','requireEnd','skipPreflopFolds','targetStep','observationStep','profitStep','groupBy','roles','observationBasis','page','branch','bucket','status'}
     if not isinstance(q,dict) or set(q)-allowed or q.get('perspectiveRef','observer')!='observer':
         raise ValueError('仅支持观察者线路定义，请移除不受支持的字段。')
     def array(name,choices):
@@ -38,85 +40,35 @@ def validate(q):
     i=q.get('targetStep')
     if not isinstance(steps,list) or not 1<=len(steps)<=64 or type(i)!=int or not 1<=i<=len(steps):
         raise ValueError('请设置 1 至 64 个动作并指定目标步。')
+    for key in ('observationStep','profitStep'):
+        at=q.get(key,i)
+        if type(at)!=int or not 1<=at<=i:
+            raise ValueError('观察步和收益起算步都必须位于目标步或之前。')
     last=int(bool(a))
     for j,s in enumerate(steps,1):
-        if (not isinstance(s,dict) or set(s)-{'street','actor','action','potPct'} or
+        if (not isinstance(s,dict) or set(s)-{'street','actor','action'}-line_sizes.FIELDS or
             s.get('street') not in STREETS[last:] or s.get('actor') not in (ROLES if a else POSITIONS) or
             s.get('action') not in ACTIONS):
             raise ValueError(f'请检查第 {j} 步的街序、行动者或动作。')
         last=STREETS.index(s['street'])
-        if 'potPct' in s:
-            p=s['potPct']
-            if s['action']!='bet' or not isinstance(p,list) or len(p)!=2 or any(type(v)!=int for v in p) or not 0<=p[0]<=p[1]<=4294967295:
-                raise ValueError(f'第 {j} 步仅下注可设非负整数百分比范围，含两端。')
+        line_sizes.validate(s,j)
+    if steps[q.get('profitStep',i)-1]['actor']!=steps[i-1]['actor']:
+        raise ValueError('收益起算步与目标步必须为同一行动者。')
     if (type(q.get('page',1))!=int or q.get('page',1)<1 or q.get('branch','target') not in ('target','fullLine') or
         q.get('status','all') not in ('all','hit','miss','unknown') or (q.get('bucket') is not None and
         (not isinstance(q['bucket'],dict) or set(q['bucket'])!=set(groups) or any(not isinstance(x,str) for x in q['bucket'].values())))):
         raise ValueError('证据筛选参数无效，请重置分组或页码。')
 
-def ranks(cards):
-    return {RANKS.index(x[0])+2 for x in cards}
-
-def texture(board):
-    if not board:return ['unknown']
-    suits=Counter(x[1] for x in board)
-    counts=Counter(x[0] for x in board).values()
-    pairs=sum(n>=2 for n in counts)
-    labels=['paired'] if pairs else []
-    if pairs>1:labels.append('double_paired')
-    if max(counts)>=3:labels.append('trips_board')
-    if len(board)==3:labels.append(['monotone','two_tone','rainbow'][len(suits)-1])
-    rs=ranks(board)
-    longest=max(len(rs&w) for w in WINDOWS)
-    labels.append('disconnected' if longest<2 else 'semi_connected' if longest==2 else 'connected')
-    if longest>=3:labels.append('straight_heavy')
-    if max(suits.values())>=3:labels.append('flush_heavy')
-    return labels
-
-def strength(hole,board):
-    if len(hole)!=2 or len(board)<3:return 'unknown',['unknown']
-    cards=hole+board
-    rs=ranks(cards)
-    suits=Counter(c[1] for c in cards)
-    flush=max(suits,key=suits.get)
-    sf=ranks([c for c in cards if c[1]==flush])
-    counts=sorted(Counter(c[0] for c in cards).values(),reverse=True)
-    missing=[w-rs for w in WINDOWS]
-    gap=min(map(len,missing))
-    n=suits[flush]
-    if n>=5 and any(w<=sf for w in WINDOWS):made='straight_flush'
-    elif counts[0]==4:made='four_of_a_kind'
-    elif counts[0]==3 and counts[1]>=2:made='full_house'
-    elif n>=5:made='flush'
-    elif not gap:made='straight'
-    elif counts[0]==3:made='three_of_a_kind'
-    elif counts[1]==2:made='two_pair'
-    elif counts[0]==2:made='one_pair'
-    else:made='high_card'
-    if len(board)==5:return made,['unknown']
-    draws=[]
-    if n==4:draws.append('flush_draw')
-    if gap==1:
-        ends=Counter()
-        internal=set()
-        for high,(w,miss) in enumerate(zip(WINDOWS,missing),5):
-            if len(miss)!=1:continue
-            if miss & {high,14 if high==5 else high-4}:ends[w-miss]+=1
-            else:internal.update(miss)
-        draws.append('open_ended' if any(v>=2 for v in ends.values()) else 'double_gutshot' if len(internal)>1 else 'gutshot' if internal else 'one_ended')
-        if n==4:draws.append('combo_draw')
-    if len(board)==3:
-        if gap==2:draws.append('backdoor_straight_draw')
-        if n==3:draws.append('backdoor_flush_draw')
-    return made,draws or ['none']
-
-def dimensions(q,seat,board,ip,pot_type,dealt,month=None,following=None):
+def dimensions(q,seat,board,ip,pot_type,dealt,month=None,following=None,target_board=None):
     groups=q.get('groupBy',[])
     hole=(seat['cards'] or '').split() if q.get('observationBasis')==BASIS[1] else dealt
     if len(hole)!=2 or len(set(hole+board))!=len(hole+board):hole=[]
     if not groups:return [],bool(hole)
     values={'month':[month],'next_action':[following],'position':[seat['position'] or 'unknown'],'pot_type':[pot_type],'in_position':[ip]}
     if 'board_texture' in groups:values['board_texture']=texture(board)
+    if any(g in line_cards.GROUPS for g in groups):
+        extra=line_cards.classify(hole,board,board if target_board is None else target_board)
+        values.update((k,[v]) for k,v in extra.items())
     if hole:
         a,b=sorted(hole,key=lambda c:(RANKS.index(c[0]),'cdhs'.index(c[1])),reverse=True)
         values['starting_class']=[a[0]+b[0]+('' if a[0]==b[0] else 's' if a[1]==b[1] else 'o')]
@@ -155,6 +107,8 @@ def evaluate(q,scope,seats,events,bb,drop=0):
     step=q['targetStep']-1
     skip=q.get('skipPreflopFolds',False)
     anchor=None
+    start=q.get('profitStep',step+1)-1
+    start_idx=None
     ptr=0
     def failure(unknown=False):
         if anchor is None:return False if unknown else None
@@ -170,9 +124,11 @@ def evaluate(q,scope,seats,events,bb,drop=0):
             actor=roles.get(node['actor'])==s if roles else seats[s]['position']==node['actor']
             if x['street']==node['street'] and actor:break
             if not (skip and x['action']=='fold' and x['street']=='preflop'):return failure()
-        if j==step or 'potPct' in node:
+        sized=not line_sizes.FIELDS.isdisjoint(node)
+        if j==step or sized:
             before=events[:idx]
             pot=drop+sum(cents(y['amount'])*(-1 if y['action']=='return' else 1) for y in before)
+        if j==start:start_idx=idx
         if j==step:
             seat=seats[s]
             if scope.get('heroOnly') and not seat.get('hero'):return
@@ -270,14 +226,15 @@ def evaluate(q,scope,seats,events,bb,drop=0):
                 ip='ip' if n==max(indices) else 'oop' if n==min(indices) else 'unknown'
             # Net includes the entire settlement. Add back the actor's sunk outlay only.
             net=None if seat['net'] is None else cents(seat['net'])
-            profit=None if net is None else net+contributions[s]
+            sunk=contributions[s] if start==step else sum(
+                cents(y['amount'])*(-1 if y['action']=='return' else 1)
+                for y in events[:start_idx] if y['seat']==s)
+            profit=None if net is None else net+sunk
             anchor=idx,x,pot,profit,net,ip,pot_type,confirmed,uncertain
         if x['action']!=node['action']:return failure()
-        if 'potPct' in node:
-            lo,hi=node['potPct']
-            paid=cents(x['amount'])
-            if pot<=0 or paid<=0:return failure(True)
-            if not lo*pot<=100*paid<=hi*pot:return failure()
+        if sized:
+            match=line_sizes.matches(node,x,seats[s],before,pot,bb,cents)
+            if not match:return failure(match is None)
     if skip:
         while ptr<len(actions) and actions[ptr][1]['street']=='preflop' and actions[ptr][1]['action']=='fold':ptr+=1
     return anchor,'hit','miss' if q.get('requireEnd',False) and ptr<len(actions) else 'hit'
@@ -327,7 +284,7 @@ def _admissible_layout(q,scope=None):
         if q['steps'][0]['street']=='flop':
             first=next((s for s in q['steps'][:index] if s['action']=='bet'),None)
             if first and first.get('potPct'):
-                lo,hi=(1+min(16382,x) for x in first['potPct'])
+                lo,hi=line_sizes.bet_bounds(first)
                 expr='((h.layout>>33)&16383)'
                 tests.append(f'({expr}=0 OR {expr} BETWEEN {lo} AND {hi})')
     k=min(index,6)
@@ -359,7 +316,7 @@ def _candidate_scan(db,q,scope):
     prior=q['steps'][:target]
     pattern=sum(store.DECISION[x['action']]<<(3*j) for j,x in enumerate(prior[:k]))
     bet=next((x for x in prior if x['action']=='bet'),{})
-    lower,upper=(1+min(16382,x) for x in bet.get('potPct',[0,16382]))
+    lower,upper=line_sizes.bet_bounds(bet)
     stake_low=1+min(254,int(scope.get('minStack') or 0))
     stake_high=1+min(254,int(scope['maxStack'])) if scope.get('maxStack') is not None else 255
     flags=[opens,calls,STREETS.index(node['street']),(1<<(3*k))-1,pattern,lower,upper,
@@ -376,6 +333,8 @@ def run(conn,scope,request,cancel=None,collect=None):
         if q.get('roles',{}).get(role) and scope.get('roleIds',{}).get(role) is None:
             raise ValueError('角色组尚未解析，请核对组版本。')
     selected=q['steps'][q['targetStep']-1]
+    observed=q['steps'][q.get('observationStep',q['targetStep'])-1]['street']
+    observed_count=(0,3,4,5)[STREETS.index(observed)]
     if scope.get('potType') and selected['street']=='preflop':
         raise ValueError('翻前目标不能按整条翻前结束后的底池类型筛选。请清除底池类型或选择翻后目标。')
     if not q.get('openers'):
@@ -480,7 +439,8 @@ def run(conn,scope,request,cancel=None,collect=None):
         idx,x,pot,profit,net,ip,pot_type,confirmed,uncertain=anchor
         seat=seats[x['seat']]
         street=x['street']
-        cards=(board or '').split()[:(0,3,4,5)[STREETS.index(street)]]
+        target_cards=(board or '').split()[:(0,3,4,5)[STREETS.index(street)]]
+        cards=target_cards[:observed_count]
         dealt=[]
         if 'Dealt to ' in text and q.get('observationBasis')!=BASIS[1]:
             # A nickname (including "Hero") is not evidence of visible cards.
@@ -489,7 +449,7 @@ def run(conn,scope,request,cancel=None,collect=None):
                 matches=re.findall(r'^Dealt to '+re.escape(who)+r' \[('+store.CARD+' '+store.CARD+r')\]',text,re.M)
                 if len(set(matches))==1:dealt=matches[0].split()
         following=next((a['street']+'.'+a['action'] for a in moves[idx+1:] if a['action'] in ACTIONS),'end') if 'next_action' in groups else None
-        keys,visible=dimensions(q,seat,cards,ip,pot_type,dealt,str(ts)[:7],following)
+        keys,visible=dimensions(q,seat,cards,ip,pot_type,dealt,str(ts)[:7],following,target_cards)
         for table,status,counts in zip(tables,statuses,by_opponent):
             if scope.get('opponentIds') is not None and status!='unknown':
                 counts.update(seats[t]['pid'] for t in confirmed)
@@ -515,7 +475,8 @@ def run(conn,scope,request,cancel=None,collect=None):
             item=dict(id=hid,site_id=site_id,date=ts,pid=seat['pid'],seat=x['seat'],position=seat['position'],
                 decision=idx+1,street=street,action=x['action'],pot=pot/bb,paid=cents(x['amount'])/bb,status=status,
                 opponentSeats=confirmed,unknownOpponentSeats=uncertain,
-                board=' '.join(cards),profit=profit/bb if profit is not None and status=='hit' else None,visible=visible)
+                board=' '.join(target_cards),observedBoard=' '.join(cards),observationStreet=observed,
+                profit=profit/bb if profit is not None and status=='hit' else None,visible=visible)
             if collect is not None:collect(item.copy(),statuses,keys,profit/bb if profit is not None else None)
             if include and offset<total<=offset+40:evidence.append(item)
     if reduced is not None:

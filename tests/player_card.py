@@ -94,6 +94,8 @@ def run(folder):
         assert count(stage=3,spot='c3')==0
         r=quick(stage=3,spot='del3',action='Delayed C-Bet',pot='SRP')
         assert r['groups'][7]['AA']['hits']==1 and r['groups'][8]['one_pair']['hits']==1
+        assert r['groups'][9]['overpair_aa']['hits']==1 and r['groups'][10]['overpair']['hits']==1
+        assert r['groups'][11]['unknown']['hits']==1  # no future draws on the river
         assert r['groups'][0][0]['net']==-8.5 and r['groups'][0][0]['profit']==-4
         assert r['groups'][0][0]['pot']==9.5 and r['groups'][0][0]['ev']==-8.5
         assert count(stage=3,spot='vl3',action='Call')==1

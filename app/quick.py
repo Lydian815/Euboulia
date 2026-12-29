@@ -75,7 +75,7 @@ def filters(q):
 
 def decode(db,data):
     scanned,skipped,n=struct.unpack_from('<3Q',data)
-    groups=[{} for _ in range(9)]
+    groups=[{} for _ in range(12)]
     hands=[]
     for row in STAT.iter_unpack(data[24:24+n*STAT.size]):
         k,x=divmod(row[0],1<<32)
@@ -84,7 +84,7 @@ def decode(db,data):
         if k==4:x=('< 40','40–80','80–120','120–200','200+','—')[x]
         if k==5:x=f'{x//100}-{x%100:02}'
         if k==6:x=VERBS[x-4]
-        if k in (7,8):x=fv._dim(4 if k==7 else 1,x)
+        if 7<=k<=11:x=fv._dim((4,1,10,11,12)[k-7],x)
         groups[k][x]=dict(zip('n hits known evKnown sd sdKnown sdWon won fold check call bet raise net profit ev matched pot'.split(),row[1:]))
     sql='SELECT id FROM main.players WHERE pn=?'
     if getattr(db,'aliases_active',False):

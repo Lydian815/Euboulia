@@ -17,7 +17,7 @@ function curveTools(s){
  const h=S.meta.heroPlayer,sub=s.subject,g=group(sub?.group)
  const isHero=h?sub?.ids?.length===1&&sub.ids[0]===h.id:sub?.hero
  const hero=h||S.meta.hasHero
- const chip=(action,text,on)=>btn(action,esc(text),'',on?'sel':'',`aria-pressed="${!!on}"`)
+ const chip=(action,text,on)=>btn(action,esc(text),'',on?'sel':'',`aria-pressed="${!!on}" ${on&&action!=='curve-all'?`data-scope-key="subject" title="${english?'Right-click to return to the pool':'右键返回全池'}"`:''}`)
  const hint=!sub?tr("同桌输赢会互相抵消"):g?fmt(g.count)+` ${tr("人名单 · 同手合并")}`:sub.ids?.length>1?fmt(sub.ids.length)+` ${tr("人 · 同手合并")}`:isHero&&!h?tr("按牌谱标记汇总"):''
  return `<div class="row curve-tools"><div class="periods" role="group" aria-label="${tr("统计对象")}">
  ${chip(hero?'curve-hero':'hero-menu',hero?'Hero':tr("设置 Hero"),isHero)}
@@ -98,6 +98,10 @@ export async function showResults(ctx){
  data=r
  r.evRate=s.unit!=='USD'&&r.evKnown&&r.ev!=null?r.ev*100/r.evKnown:null
  const periods=[[7,tr("7 天")],[30,tr("30 天")],[90,tr("90 天")],[0,tr("全部")]]
+ const periodChip=([d,t])=>{
+  const active=!s.lo&&(d?s.start===dateAgo(d)&&s.end===S.meta.end.slice(0,10):!s.start&&!s.end)
+  return btn('period',t,d,active?'sel':'',active&&d?`data-scope-key="dates" title="${english?'Right-click to clear dates':'右键清除日期筛选'}"`:'')
+ }
  const [a,b]=money(r.net).split('.')
  const partial=r.known<r.player_hands
  root.innerHTML=`<div class="headline"><button data-act="numbers" class="hero-metric"><span class="label">${partial?tr("净盈利 · 已知小计"):tr("净盈利")} · ${s.unit} ${icon('info',14)}</span>
@@ -106,7 +110,7 @@ export async function showResults(ctx){
  ${btn('numbers',`<span>${tr("手数/小时")}</span><strong id="hands-per-hour">${fmt(r.handsPerHour,1)}</strong>`,'','mini-label pace-head',`title="${tr("有效时长")} ${duration(r)} · ${fmt(r.sessionCount)} ${tr("场。")}${paceHelp}"`)}
  <div class="mini-label"><span>${tr("赢率")}</span><strong class="metric-rate">${money(r.bb100)} <small>bb/100</small></strong></div>
  <div class="mini-label ev-head" title="${tr("按")} ${fmt(r.evKnown)} ${tr("个 EV 已知玩家手计算")}"><span>${marker('ev')}All-in EV</span><strong class="metric-rate"><span id="ev-rate">${money(evRate(r))}</span> <small>bb/100</small></strong></div></div>
- <div class="period-space"><div class="periods">${periods.map(([d,t])=>btn('period',t,d,!s.lo&&(d?s.start===dateAgo(d)&&s.end===S.meta.end.slice(0,10):!s.start&&!s.end)?'sel':'')).join('')}</div></div></div>
+ <div class="period-space"><div class="periods">${periods.map(periodChip).join('')}</div></div></div>
  <div class="row caption">${btn('numbers',`${esc(r.start?.slice(0,10)||'—')} – ${esc(r.end?.slice(0,10)||'—')}　·　${fmt(r.player_hands)} ${tr("玩家手")}${partial?`　${tr("·　已结算")} `+fmt(r.known):''}`,'','quiet')}<span class="spacer"></span>${btn('info',s.mode==='label'?tr("按显示名（含匿名 ID）"):tr("仅已核实账号"),'','quiet')}</div>
  ${curveTools(s)}${r.hands?`<div class="chart-fees" aria-live="polite" aria-label="${tr("分摊抽水")}" aria-busy="true" title="${tr("基础和 Extra 分别按每位玩家扣除退回后的净出资占比分摊。分母为全部入选玩家手，含零出资。点击净盈利查看明细。")}">${chargeRow(null,s.unit,s.subject)}</div>`:''}<div class="chart-block">${r.hands?`<div class="plot"><svg id="graph" width="100%" height="100%" tabindex="0" role="img" aria-label="${tr("累计盈利，左右方向键移动，回车查看单手，拖选区间")}"></svg><div id="hover-line"></div><div id="drag-band"></div><div id="point-info"></div><div class="bubble"></div></div><div class="legend"></div>`:empty(tr("本期 0 手。当前条件没有匹配的手牌。"),btn('filter',tr("调整筛选"))+btn('reset',tr("重置范围")))}</div>
 `

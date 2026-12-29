@@ -80,7 +80,7 @@ struct Query {
         add(4,depth<0?5:depth<40?0:depth<80?1:depth<120?2:depth<200?3:4,hit);
         add(5,h.day/100,hit);add(6,verb,true);
         auto& ex=b.extra[r.index];
-        U code=0,made=0;
+        U code=0,made=0,detail=0,profile=0,draw=0;
         if(a.hole){
             U first=a.hole&255,last=a.hole>>8;
             if(first<last)std::swap(first,last);
@@ -88,13 +88,23 @@ struct Query {
                 U x=(first-1)/4,y=(last-1)/4;
                 code=1+(13*x+y)*3+(x==y?0:(first-1)%4==(last-1)%4?1:2);
                 if(f.street){
-                    Request req{};req.retrospective=1;req.group=2;
+                    static const Request req=[]{
+                        Request spec{};spec.retrospective=1;
+                        spec.group=bit(1)|bit(line_cards::HandDetail)|bit(line_cards::HandProfile)|bit(line_cards::DrawClass);
+                        return spec;
+                    }();
                     Dims d;
-                    if(dimensions(d,req,a,ex,f.street,ip))made=d.value[1];
+                    if(dimensions(d,req,a,ex,f.street,ip,f.street)){
+                        made=d.value[1];detail=d.value[line_cards::HandDetail];
+                        profile=d.value[line_cards::HandProfile];draw=d.value[line_cards::DrawClass];
+                    }
                 }
             }
         }
-        add(7,code,hit);if(f.street)add(8,made,hit);
+        add(7,code,hit);
+        if(f.street){
+            add(8,made,hit);add(9,detail,hit);add(10,profile,hit);add(11,draw,hit);
+        }
         if(hit&&page.size()<f.limit&&table[0].hits>f.offset){
             Proof item{h.id,a.pn,h.day,h.clock,U(a.bits>>9),decision,pos,verb,
                 denom?double(scaled)/denom/100:-1,a.net==missing?NAN:double(a.net)/h.bb,{},{}};

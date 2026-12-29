@@ -23,6 +23,8 @@ const nav=[['/overview',tr("盈利概览"),'chart'],['/hands',tr("手牌记录")
 const pageName=x=>nav.find(([k])=>k===x)?.[1]||''
 const pots={'':tr("不限"),unraised:tr("未加注"),limped:tr("跛入"),single_raised:tr("单次加注"),three_bet:'3-Bet',four_bet_plus:tr("4-Bet 及以上"),straddled:tr("抓盲")}
 const gameDefaults={bb:null,minStack:null,maxStack:null,dealtMin:null,dealtMax:null,potType:''}
+const positions=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB']
+const positionName=p=>p==='未知'?tr('未知'):p
 export const blankScope=()=>({...gameDefaults,subject:null,opponent:null,relation:'table',start:'',end:'',positions:[],showdown:null,lo:null,hi:null,unit:'BB',mode:'label',source:''})
 const route=()=>pageName(location.hash.slice(1))?location.hash.slice(1):pageName(location.pathname)?location.pathname:'/overview'
 export const S={page:route(),scope:blankScope(),meta:{},names:{},recent:[],saved:[],scroll:{},fold:innerWidth<1100,visible:['net','ev','showdown','nonshowdown'],back:'/overview',handPage:1,handSort:'date',desc:true}
@@ -96,7 +98,7 @@ export function normalizeScope(raw){
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!Object.hasOwn(defaults,k)))throw Error(tr("筛选字段不受支持"))
  const s={...defaults,...raw}
  if(!['label','verified'].includes(s.mode)||!['table','vpip'].includes(s.relation)||!['BB','USD'].includes(s.unit)||typeof s.source!=='string'||![null,true,false].includes(s.showdown))throw Error(tr("身份、对手关系、单位、来源或摊牌条件无效"))
- if(!Array.isArray(s.positions)||s.positions.some(k=>!['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','未知'].includes(k)))throw Error(tr("位置列表无效"))
+ if(!Array.isArray(s.positions)||s.positions.some(k=>!positions.includes(k)&&k!=='未知'))throw Error(tr("位置列表无效"))
  for(const x of [s.subject,s.opponent]){
   if(x===null)continue
   if(x===s.subject&&x.hero===true&&Object.keys(x).length===1&&s.mode==='label')continue
@@ -113,11 +115,12 @@ export function normalizeScope(raw){
  if(typeof s.potType!=='string'||!Object.hasOwn(pots,s.potType))throw Error(tr("不支持该底池类型"))
  return s
 }
-function gameText(s){
+function gameTags(s){
  const range=(a,b)=>a==null&&b==null?'':a==null?'≤ '+b:b==null?'≥ '+a:a===b?String(a):a+'–'+b
  const chips=range(s.minStack,s.maxStack),seats=range(s.dealtMin,s.dealtMax)
- return [s.bb!=null?tr("大盲 $")+s.bb:'',chips?`${tr("开局")} `+chips+' BB':'',seats?`${tr("发牌")} `+seats+` ${tr("人")}`:'',s.potType?`${tr("翻前底池")} `+pots[s.potType]:''].filter(Boolean).join(' · ')
+ return {bb:s.bb!=null?tr("大盲 $")+s.bb:'',stack:chips?tr("开局")+' '+chips+' BB':'',dealt:seats?tr("发牌")+' '+seats+' '+tr("人"):'',potType:s.potType?tr("翻前底池")+' '+pots[s.potType]:''}
 }
+const gameText=s=>Object.values(gameTags(s)).filter(Boolean).join(' · ')
 window.sandGameSummary=gameText
 function gameFields(s){
  const field=(name,title,attrs)=>`<label>${title}<input name="${name}" type="number" ${attrs} placeholder="${tr("不限")}" value="${esc(s[name])}"></label>`
@@ -129,7 +132,32 @@ function gameFields(s){
  <label>${tr("翻前底池类型")}<select name="potType">${options(Object.entries(pots),s.potType)}</select></label>
  <small>${tr("筹码取目标玩家开局值，人数按实际获发牌的座位计算。上下限均包含端点。底池按翻前结束时分类。")}</small>${btn('game-clear',tr("清空牌局条件"),'','quiet')}</div></details>`
 }
-export const detail=(s=S.scope)=>[gameText(s),s.positions.join(' / '),s.showdown===true?tr("摊牌"):s.showdown===false?tr("未摊牌"):'',s.source,s.lo?`${tr("区间")} `+fmt(s.lo)+' – '+fmt(s.hi)+` ${tr("手")}`:''].filter(Boolean).join(' · ')
+const showdownText=s=>s.showdown===true?tr('摊牌'):s.showdown===false?tr('未摊牌'):''
+const selectionText=s=>s.lo?tr('区间')+' '+fmt(s.lo)+' – '+fmt(s.hi)+' '+tr('手'):''
+export const detail=(s=S.scope)=>[gameText(s),s.positions.map(positionName).join(' / '),showdownText(s),s.source,selectionText(s)].filter(Boolean).join(' · ')
+const clearHint=english?'Right-click to remove this filter':'右键移除此条件'
+function scopeTags(s){
+ const tag=(key,text,value='')=>!text?'':`<span class="scope-tag" data-scope-key="${key}" data-scope-value="${esc(value)}">
+  ${btn('filter',esc(text),'','scope-edit',`title="${esc(text+' · '+clearHint)}"`)}
+  ${key==='range'?btn('unzoom',tr('退出选区'),'','quiet'):ib('clear-scope','close',tr('移除')+' '+text,'','scope-remove')}</span>`
+ const items=s.positions.map(p=>tag('positions',tr('位置')+' '+positionName(p),p)).join('')+
+  tag('showdown',showdownText(s))+Object.entries(gameTags(s)).map(([k,t])=>tag(k,t)).join('')+
+  tag('source',s.source?tr('来源')+' '+s.source:'')+tag('range',selectionText(s))
+ if(!items)return ''
+ return `<div class="tags"><b>${english?'Global filters':'全局筛选'}</b>${items}
+  ${s.lo?`<small>${english?'Changing filters clears the chart selection.':'更改筛选会退出曲线选区。'}</small>`:''}</div>`
+}
+function clearScope({scopeKey:key,scopeValue:value}){
+ switch(key){
+ case 'positions':return apply({positions:S.scope.positions.filter(p=>p!==value)})
+ case 'subject':return apply({subject:null,opponent:null,mode:'label'})
+ case 'dates':return apply({start:'',end:''})
+ case 'stack':return apply({minStack:null,maxStack:null})
+ case 'dealt':return apply({dealtMin:null,dealtMax:null})
+ case 'range':return apply({lo:null,hi:null})
+ case 'showdown':case 'bb':case 'source':case 'potType':return apply({[key]:blankScope()[key]})
+ }
+}
 export function apply(change,page=S.page,retain=false,preset){
  const s=normalizeScope(retain?change:{...S.scope,lo:null,hi:null,...change})
  if(s.start&&s.end&&s.start>s.end)return toast(tr("结束日期不能早于开始日期"))
@@ -163,10 +191,16 @@ function rail(){
 }
 function shell(){
  const s=S.scope
+ const hasPlayer=s.subject||s.opponent||s.mode!=='label'
+ const playerHint=tr('玩家 · Ctrl K')+(hasPlayer?(english?' · Right-click to return to the pool':' · 右键返回全池'):'')
  $('#root').innerHTML=`<div class="sand layout ${S.fold?'folded':''}">${rail()}<main>
  <div class="topbar"><div class="crumb">${ib('rail','menu',tr("导航"),'','on-small')}<strong>${pageName(S.page)}</strong>${icon('right',14)}${btn('library',`<span>${esc(libraryLabel(S.meta.name)||tr("未开库"))}</span>`+icon('down',13),'','data-button')}</div>
- <div class="tools">${btn('pick',`<span>${esc(who())}</span>`+icon('down',13),'','data-button subject',`title="${tr("玩家 · Ctrl K")}"`)}${s.subject||s.opponent||s.mode!=='label'?ib('player-pool','close',tr("返回全池，清除玩家与对手"),'','pool-x'):''}${btn('filter',icon('date',16)+`<span>${esc(period())}</span>`,'','data-button calendar')}${btn('filter',icon('sliders',16)+`<span>${tr("筛选")}</span>`,'', 'btn filter-btn '+(detail()?'lit':''))}${ib('more','more',tr("更多操作"))}</div></div>
- ${detail()?`<div class="tags">${btn('filter',esc(detail()),'','quiet')}${s.lo?btn('unzoom',tr("退出选区"),'','quiet'):''}</div>`:''}
+ <div class="tools">
+ ${btn('pick',`<span>${esc(who())}</span>`+icon('down',13),'','data-button subject',`title="${esc(playerHint)}" ${hasPlayer?'data-scope-key="subject"':''}`)}
+ ${hasPlayer?ib('player-pool','close',tr("返回全池，清除玩家与对手"),'','pool-x'):''}
+ ${btn('filter',icon('date',16)+`<span>${esc(period())}</span>`,'','data-button calendar',s.start||s.end?`data-scope-key="dates" title="${clearHint}"`:'')}
+ ${btn('filter',icon('sliders',16)+`<span>${tr("筛选")}</span>`,'', 'btn filter-btn '+(detail()?'lit':''))}${ib('more','more',tr("更多操作"))}</div></div>
+ ${scopeTags(s)}
  <div id="content" class="${S.page==='/overview'?'sand-content':'workspace'}"></div></main></div>`
  document.title=pageName(S.page)+' · '+(S.meta.version||'Euboulia').replace('Euboulia',brand)
  watch()
@@ -192,7 +226,7 @@ export async function render(){
 function filters(){
  const s=S.scope
  dialog(tr("筛选结果"),`<form id="filters" class="fields">${dates(s.start,s.end)}
- <label>${tr("位置")}</label><div class="row">${(S.meta.positions||['UTG','HJ','CO','BTN','SB','BB']).map(p=>`<label class="choice"><input type="checkbox" name="position" value="${esc(p)}" ${s.positions.includes(p)?'checked':''}>${esc(p==='未知'?tr("未知"):p)}</label>`).join('')}</div>
+ <label>${tr("位置")}</label><div class="row">${[...new Set([...(S.meta.positions||positions),...s.positions])].map(p=>`<label class="choice" title="${english?'Right-click a selected position to deselect it':'右键可取消已选位置'}"><input type="checkbox" name="position" value="${esc(p)}" ${s.positions.includes(p)?'checked':''}>${esc(positionName(p))}</label>`).join('')}</div>
  <label>${tr("摊牌状态")}<select name="show">${options([['null',tr("全部")],['true',tr("摊牌")],['false',tr("未摊牌")]],s.showdown)}</select></label>
  <label>${tr("计价单位")}<select name="unit">${options([['BB',tr("BB · 按当手大盲折算")],['USD',tr("USD · 美元")]],s.unit)}</select></label>
  <label>${tr("来源")}<select name="source">${options([['',tr("全部来源")],...(S.meta.sources||[]).map(x=>[x,x])],s.source)}</select></label>
@@ -215,6 +249,8 @@ function settings(){
 }
 async function action(a,v,b){
  if(a==='updates')return showUpdates()
+ if(a==='clear-scope')return clearScope(b.closest('[data-scope-key]').dataset)
+ if(a==='player-pool'&&b.classList.contains('pool-x'))return clearScope({scopeKey:'subject'})
  switch(a){
  case 'guide':
   if(innerWidth<=760){S.fold=true;$('.layout').classList.add('folded')}
@@ -244,7 +280,7 @@ async function action(a,v,b){
  const f=new FormData(form),game={}
  for(const k of Object.keys(gameDefaults))game[k]=k==='potType'?f.get(k):f.get(k)===''?null:Number(f.get(k))
  try{normalizeScope(game)}catch(e){g.open=true;throw e}
- return apply({...game,start:f.get('start'),end:f.get('end'),positions:f.getAll('position'),showdown:JSON.parse(f.get('show')),unit:f.get('unit'),source:f.get('source'),relation:f.get('relation')||'table'})}
+ return apply({...game,start:f.get('start'),end:f.get('end'),positions:f.getAll('position'),showdown:JSON.parse(f.get('show')),unit:f.get('unit'),source:f.get('source')})}
  case 'more':return more()
  case 'pick':return pick()
  case 'save':return dialog(tr("保存常用筛选"),`<div class="fields"><label>${tr("名称")}<input id="saved-name" autofocus maxlength="50" value="${esc([who(),detail(),period()].filter(Boolean).join(' · '))}"></label><small>${tr("仅保存在本机当前牌库版本中。")}</small></div>`,btn('store',tr("保存"),'','btn solid'))
@@ -262,6 +298,14 @@ async function action(a,v,b){
  default:for(const fn of [resultsAction,playerAction,taskAction])if(await fn(a,v,b)!==false)return
  }
 }
+document.addEventListener('contextmenu',e=>{
+ const choice=e.target.closest('#filters .choice')?.querySelector('input[name="position"]:checked')
+ if(choice){e.preventDefault();choice.checked=false;return}
+ const node=e.target.closest('[data-scope-key]')
+ if(!node)return
+ e.preventDefault()
+ clearScope(node.dataset)
+})
 document.addEventListener('click',e=>{
  if(!S.fold&&innerWidth<=760&&!e.target.closest('.rail')){S.fold=true;$('.layout')?.classList.add('folded');return}
  const b=e.target.closest('[data-act]');if(!b||b.disabled)return

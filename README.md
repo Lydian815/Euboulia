@@ -4,7 +4,7 @@
 
 ![Euboulia free poker tracker](posters/en/00-cover.png)
 
-Euboulia is a local cash game review tool for Windows x64. It supports English GG no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
+Euboulia 1.0.4 is a local cash game review tool for Windows x64. It supports English GG no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
 
 Free to use, with no subscription or sign-in. The application runs locally and keeps your hand histories on your PC.
 
@@ -29,9 +29,17 @@ After the first import that adds hands and finishes indexing, an 11-chapter walk
 
 Choose **Line Analysis → Quick filters** for 42 presets or save a combination of your own. Try BB vs BTN, then select 3-Bet to see how often you reraised a direct open. The direct-open filter accepts all open sizes unless you specify one. The fixed player card uses its own open band of 2 to under 3.3 BB. Six players must be dealt in. Quick filters exclude antes, straddles and cash drops. Postflop requires a raised pot and two players entering the flop. Choose **All** for the first decision on that street. A facing size switches this to the response to the first bet. IP/OOP follows postflop order relative to the identified opponent. Stack bands and preset ranges exclude the upper endpoint. Custom size ranges include both endpoints. Use **Run query** above one million hands. Large, uncached searches can take time while histories are decoded.
 
-In **Manual lines**, start with a heads-up single-raised pot or use **By position** to include preflop play. Set a target by clicking its step number. Bet limits are inclusive percentages of the pot before the bet. The selected player or group applies to the target actor. Use **Save line** to reuse the sequence.
+### Manual lines in 1.0.4
 
-**Target action** counts matches at the selected decision. **Full line** also checks the remaining steps against the same opportunities. Action profit adds the player's previous contributions back to net. EV differences use only hands with both values. The monthly graph, 13×13 range, hand strength and next action tabs use the complete filtered sample. Board and draw tags may overlap. Unknown hole cards stay separate. Including revealed cards introduces selection bias.
+Choose **Manual lines → X-XC33-D75 → Run analysis**. Both players check the flop. The opener bets 25–40% on the turn after a check, the caller calls, then leads for 65–85% on the river. The sample observes the caller's turn hand at step 4, counts action profit (AP) from step 5 and tests the river lead at step 6. You can edit the ranges, choose different steps and save the line.
+
+- When a line includes actions after the target, results default to **Full line**. If the opener bets 12 times in 115 opportunities and BB calls 4 times, target frequency is 12/115 and completion is 4/12. The full report shows the opener’s profit on those 4 hands. Switch to **Target action** to study all 12 bets. An exact ending excludes any later decision. Removing the last step clears that setting.
+- **Check filters** runs additional queries only on demand. Compare the target player’s decisions step by step, with all intervening actions enforced, then compare sizes. Open any row to replay up to 40 examples. Closing the drawer cancels remaining work.
+- Right-click an active global filter or quick filter to remove it. In Manual lines, right-click a step number to remove the step, or a size button to clear just that step’s extra filters. Global position filters also affect Player stats, including totals. Use **Show all positions** to remove that restriction. Bet vs Miss counts in-position bets after a missed c-bet. Each previous street must have a c-bet called without a raise.
+- **Target action** tests what the selected player does at an eligible decision. **Full line** also checks subsequent steps against the same opportunities. Earlier steps constrain eligibility. Target sizes and all-in conditions constrain hits. The observer can pick any step up to the target. The AP start must belong to the target actor and be no later than the target. AP adds that player's contributions before the start step back to whole-hand net. Net and all-in EV stay on a whole-hand basis.
+- **Cross table** accepts two distinct axes. Choose a metric such as AP per settled hit, frequency or EV. Click a cell to inspect its hands. **Hand profile** places each hand in one category. Weak pair includes pairs below top pair and pocket pairs below the highest board card. **Made hand detail** separates overpairs, 1.5P, middle pairs and top-pair kickers ranked among non-board ranks. Cross it with **Direct draws** for pairs with draws. Air has no made pair, ace high or direct straight/flush draw. It can still have equity. Unknown cards stay separate. The example uses revealed hands, which can introduce selection bias.
+- **Connected** means at least three consecutive ranks. **Straight-heavy** requires at least 32 legal two-card combinations making a straight, counting each combination once. Five-rank density counts distinct ranks in the fullest straight window. Compare the target to the previous street with **Target runout**. Priority goes to the third or later card of a suit, then a paired rank, new straight possibilities and finally a brick. **Straight change** records simultaneous straight changes independently. Board and draw tags may overlap.
+- **Sizing** accepts inclusive decimal intervals. Any interval within each field can match. All fields must pass. Raise sizes use the total raised to, divided by the prior highest wager, the big blind or the pot immediately before acting. Remaining SPR uses the actor's stack and pot after the action. The change in percentage points compares with the last bet or raise on the immediately preceding street. A checked-through street has no comparison. All-in uses the recorded flag.
 
 Expand **Hand list** or select a row label to inspect hands. A line hit opens at the target action. From **Hands**, click a hand and select **Table replay**. Use Space to play or pause, arrow keys to step, or drag the timeline. Only cards recorded as dealt are shown before settlement. Existing libraries can rebuild the stats index. Query time depends on line, scope and index coverage.
 
@@ -57,7 +65,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.3。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.4。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
 首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
 
@@ -79,9 +87,17 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 打开「线路分析 → 快捷筛选」，可使用 42 个预设，也能保存自己的组合。例如选 BB 对 BTN 再点 3-Bet，查看直接面对开池时再加注的频率。快捷筛选默认不限开池尺寸，固定玩家统计卡则使用 2 到不足 3.3 BB 的开池范围。限标准六人发牌，排除前注、抓盲和额外注入底池。翻后须翻前有加注且单挑进入翻牌。「全部」按本街首次决策，若指定面对下注尺寸则看对首次下注的回应。IP/OOP 以关键对手的翻后行动顺序判断。筹码和预设区间含下限、不含上限，自定义尺寸区间包含两端。超过一百万手时配好条件再点「查询」。大库首次查询可能需要读取大量牌谱，请留出解码时间。
 
-在「手动线路」中选择单挑单次加注池或指定位置。点步骤序号指定目标，下注上下限按行动前底池的百分比填写，包含两个端点。右上角选择的玩家或组限定目标行动者。可保存线路，下次重新载入。
+### 1.0.4 手动线路
 
-「目标动作」统计目标步是否命中，「完整线路」在相同机会中继续核对后续动作。动作收益等于整手净盈利加上目标动作前已投入的筹码。EV 差值仅使用两者都已知的手牌。盈亏曲线按月累计，翻前范围、牌力和下一步行动使用全部匹配样本。牌面和听牌标签可能重叠，事后亮牌存在选择偏差。实际查询时间取决于线路、筛选条件和索引覆盖情况。
+打开「手动线路 → X-XC33-D75 → 运行分析」。翻牌双方过牌，转牌过牌后面对开池者下注 25%–40%，跟注后在河牌领打 65%–85%。默认在第 4 步观察跟注者的转牌牌力，从第 5 步跟注起算动作收益（AP），第 6 步判断是否命中河牌领打。可编辑尺寸和节点并保存线路。
+
+- 目标后还有动作时默认看**完整线路**。例如开池者有 115 次下注机会，12 次按设定尺寸下注，BB 跟注 4 次。目标频率为 12/115，完整线路完成率为 4/12，收益只算开池者被跟注的 4 手。切换「目标动作」可查看全部 12 手。严格结束要求末步后无人再行动。移除末步会取消严格结束。
+- 点击**逐步核查**才会额外查询。逐步查看目标玩家的每次决策，中间对手的动作仍须匹配。可以比较放宽尺寸后的样本，展开每行最多回放 40 手。关闭面板可取消后续核查。
+- 右键已选的全局或快捷筛选可移除单项。右键手动线路序号可移除步骤，右键尺寸按钮可清除本步附加条件。全局位置会限制玩家统计的合计，点击「查看全部位置」可解除。Bet vs Miss 统计有位置的跟注者在对手放弃持续下注并过牌后下注的频率，此前各街的持续下注必须均被跟注且未遭加注。
+- **目标动作与完整线路**使用同一机会数。目标前的条件决定能否进入样本，目标步的尺寸和全下条件决定是否命中，完整线路还会核对后续步骤。观察步可选目标或更早的任一步。收益起算步须为目标玩家本人，且不晚于目标步。AP 等于整手净盈利加回起算步之前该玩家已投入的筹码。净盈利和 All-in EV 始终按整手计算。
+- **交叉表**可选两个不同维度，切换每次命中 AP、命中频率或 EV 等指标，点格子查看对应手牌。「牌力与听牌」每手只归一类，弱对合并低于顶对的个人一对与非超对口袋对。「成牌细分」区分超对档位、1.5P、中对和顶对踢脚等。踢脚按未在牌面出现的点数排序。要查带听牌的一对，可交叉「直接听牌」。空气指未成对、非 A 高且没有直接顺花听牌的高牌，仍可能有胜率。未知底牌单列。示例使用复盘已知底牌，事后亮牌存在选择偏差。
+- **连张**要求至少三个连续点数。**顺子密集**要求至少 32 种合法的两张底牌组合能成顺，每种只计一次。五张窗口密度取任意顺子窗口内已有的最多不同点数。目标街与上一街比较，依次按同花完成（某花色第 3 张及以后）、公共牌成对、新增成顺可能、砖牌归类。若有多种变化，「目标街顺子变化」可独立查看。牌面与听牌多值标签会重叠。
+- **尺寸**支持小数和多个含两端的区间，同一指标满足任一区间即可，不同指标须同时满足。加注倍数、BB 和底池百分比均使用本街加注到的总额，分母分别为当时最高下注额、大盲和行动前底池。剩余 SPR 使用行动后本人剩余筹码除以行动后底池。尺寸变化按百分点与上一街最后一次下注或加注比较，上一街全程过牌则不匹配。全下以牌谱标记为准。
 
 点行名或展开「手牌明细」可定位到目标动作。也可在「手牌记录」打开逐街牌谱，点「牌桌回放」。空格暂停或播放，左右键逐步回放，支持拖动进度、跳街和调速。结算前仅展示牌谱明确记录为发给玩家的底牌。
 
@@ -108,6 +124,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\Build.ps1 -Package
 .\out\Euboulia\runtime\python.exe -B -X utf8 tests\fee_shares.py
 .\out\Euboulia\runtime\python.exe -B -X utf8 tests\pace.py
 .\out\Euboulia\runtime\python.exe -B -X utf8 tests\player_card.py
+.\out\Euboulia\runtime\python.exe -B -X utf8 tests\line_cards_test.py
+.\out\Euboulia\runtime\python.exe -B -X utf8 tests\line_sizes_test.py --native .\out\Euboulia
+.\out\Euboulia\runtime\python.exe -B -X utf8 tests\line_differential.py --hands 100000
+.\out\Euboulia\runtime\python.exe -B -X utf8 tests\line_differential.py --hands 1000 --lines 128
 ```
 
 依赖包展开为 `deps/`，包括便携 Python 3.14、WebView2 组件、SQLite 头文件、Zstandard 头文件及静态库。第三方许可文件随依赖和运行包保留。测试使用合成数据。构建结果在 `out/` 下，请从干净的源码目录构建发行包。

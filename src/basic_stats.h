@@ -160,7 +160,9 @@ struct Game {
                                 post[Bet][t].add(bet);
                                 if(chain&&hero==last&&!j)post[Continuation][t].add(bet);
                                 if(hero==caller){
-                                    if(!t&&passed&&order(pos(hero))>order(pos(other)))post[Missed][t].add(bet);
+                                    // A missed c-bet is the OOP aggressor checking while
+                                    // the same continuation sequence is still live.
+                                    if(chain&&passed&&order(pos(hero))>order(pos(other)))post[Missed][t].add(bet);
                                     if(chain&&!passed)post[Lead][t].add(bet);
                                 }
                             }else if(j==0||(j==1&&checked)){
