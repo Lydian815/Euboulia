@@ -23,6 +23,20 @@ class Languages(unittest.TestCase):
             (home/'language.txt').write_text('invalid','ascii')
             self.assertEqual(locations.language(home),'en')
 
+    def test_appearance(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home=Path(folder)
+            self.assertEqual(locations.theme(home),'sand')
+            self.assertEqual(locations.THEMES,('sand','forest','rose','midnight','graphite','carbon'))
+            for value in locations.THEMES:
+                self.assertEqual(locations.save_theme(home,value),{'theme':value})
+                self.assertEqual(locations.theme(home),value)
+            for value in (None,[],{},'','light','../x','sand" onclick="x'):
+                with self.assertRaises(ValueError):locations.save_theme(home,value)
+                self.assertEqual(locations.theme(home),'carbon')
+            (home/'theme.txt').write_bytes(b'\xff')
+            self.assertEqual(locations.theme(home),'sand')
+
     def test_only_status_fields(self):
         value='统计已就绪。'
         job={'message':value,'filename':value,'raw':value}

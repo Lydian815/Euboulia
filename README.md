@@ -12,6 +12,8 @@ Free to use, with no subscription or sign-in. The application runs locally and k
 
 Choose **CASH** or **MTT** on launch. Use the menu below either card to select a library or create one. The sidebar’s **CASH ⇄ MTT** button returns to this screen. Each mode remembers its most recent library. For your first tournament, click **MTT** to create a dedicated GG library. Choose an English GG no-limit Hold’em tournament hand history (TXT), a ZIP or a folder, then import. Keep cash games in their existing libraries. Payout summaries alone do not contain playable hands.
 
+Choose **Warm sand**, **Pine mist**, **Soft rose**, **Midnight blue**, **Graphite violet** or **Carbon black** on the opening screen or in **Settings → Appearance**. The app remembers your choice.
+
 - **Tournament overview** groups hands by event and blind level. Drill down to review positions, starting stacks, chip results, BB and all-in chip EV. Use the same filters for hands, quick filters and line analysis.
 - **MTT HUD** is free and works on imported hands. Compare open shoves, reshoves, calls and folds facing shoves by starting stack and position. Hover for the count and eligible opportunities.
 - Each hand uses its own big blind. Incomplete all-in EV stays unknown. Chips and chip EV cannot determine prizes, buy-ins, bounties, ROI or ICM.
@@ -101,6 +103,8 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 ### 1.2.0 赛事复盘
 
 启动时先选 **CASH（现金桌）** 或 **MTT（多桌锦标赛）**。卡片下方可选择或新建牌库，每种模式会记住最近打开的牌库。左侧 **CASH ⇄ MTT** 可返回选择页。首次点击 **MTT** 会新建独立的赛事库，选择 GG 英文无限注德州扑克锦标赛 TXT、ZIP 或文件夹，确认导入。现金桌仍使用原牌库。仅含获奖结果的赛事摘要缺少逐手行动，无法用于复盘。
+
+启动页右上角和**设置 → 外观**均可切换主题。浅色有暖砂、雾松绿、浅玫瑰，暗色有深夜蓝、石墨紫、炭灰黑。重启后保留上次选择。
 
 - **赛事概览** 可以按赛事、盲注级别、位置和起始筹码深度查看净筹码、BB 和全下筹码 EV。选中赛事或级别后，可以继续看手牌、快捷筛选和线路分析。
 - **免费 MTT HUD** 基于已导入的手牌，按起始深度与位置拆解开推、再推、跟推和面对推弃牌。悬停可看命中数与机会数。

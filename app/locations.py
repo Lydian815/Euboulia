@@ -15,12 +15,33 @@ def language(home):
     except (OSError,UnicodeError):pass
     return 'en'
 
-def save_language(home,value):
+def _preference(home,key,value):
     from tempfile import NamedTemporaryFile
-    if value not in LANGUAGES:raise ValueError('Unsupported language')
     with NamedTemporaryFile(dir=home,delete=False) as f:
         f.write(value.encode('ascii'))
     temp=Path(f.name)
-    try:temp.replace(home/'language.txt')
+    try:temp.replace(home/(key+'.txt'))
     finally:temp.unlink(missing_ok=True)
-    return dict(language=value)
+    return {key:value}
+
+
+def save_language(home,value):
+    if value not in LANGUAGES:raise ValueError('Unsupported language')
+    return _preference(home,'language',value)
+
+
+DARK_THEMES=('midnight','graphite','carbon')
+THEMES=('sand','forest','rose')+DARK_THEMES
+
+
+def theme(home):
+    try:
+        value=(home/'theme.txt').read_text('ascii').strip()
+        if value in THEMES:return value
+    except (OSError,UnicodeError):pass
+    return 'sand'
+
+
+def save_theme(home,value):
+    if value not in THEMES:raise ValueError('Unsupported theme')
+    return _preference(home,'theme',value)

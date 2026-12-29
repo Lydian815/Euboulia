@@ -220,6 +220,19 @@ class TournamentWorkspace(unittest.TestCase):
         self.assertEqual(index,fetch('/mtt-hud'))
         self.assertIn(b'mtt.css',index)
         self.assertIn(b'modes.css',index)
+        self.assertIn(b'themes.css',index)
+        js=fetch('/themes.js')
+        css=fetch('/themes.css')
+        for skin in ('sand','forest','rose','midnight','graphite','carbon'):
+            self.assertIn(("['"+skin+"',").encode(),js)
+            self.assertIn(('data-theme-choice='+skin+']').encode(),css)
+            value={'theme':skin}
+            self.assertEqual(json.loads(fetch('/api/theme',value)),value)
+            page=fetch('/')
+            self.assertIn(f'data-theme="{skin}"'.encode(),page)
+            self.assertEqual(b' data-dark' in page,skin in ('midnight','graphite','carbon'))
+        fetch('/api/theme',{'theme':'other'},400)
+        self.assertIn(b'data-theme="carbon"',fetch('/'))
         self.assertIn(b'showModes',fetch('/modes.js'))
         for mode in ('cash','mtt'):
             self.assertIn(b'<svg',fetch('/mode-'+mode+'.svg'))

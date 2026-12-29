@@ -6,7 +6,7 @@ from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
 from workspace import Workspace,Stale,pack,VERSION,FORMATS
-from locations import data_folder,language,save_language
+from locations import data_folder,language,save_language,theme,save_theme,DARK_THEMES
 import messages
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/'web'
@@ -70,6 +70,9 @@ class Handler(BaseHTTPRequestHandler):
             content=content.replace(b'<html ',b'<html data-desktop="mac" ',1)
         if file.name=='index.html':
             current=language(self.server.home)
+            skin=theme(self.server.home)
+            attrs=f'data-theme="{skin}"' + (' data-dark' if skin in DARK_THEMES else '')
+            content=content.replace(b'<html ',('<html '+attrs+' ').encode('ascii'),1)
             content=content.replace(b'lang="en"',f'lang="{current}"'.encode('ascii'),1)
         self.send(content,MIME[file.suffix])
     def do_POST(self):
@@ -104,6 +107,9 @@ class Handler(BaseHTTPRequestHandler):
                 (self.server.home/'guide-seen').touch(exist_ok=True)
                 if msg.get('part')==2:(self.server.home/'tour-seen').touch(exist_ok=True)
                 return self.send(dict(guideSeen=True))
+            if op=='theme':
+                if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
+                return self.send(save_theme(self.server.home,msg.get('theme')))
             if op=='language':
                 if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
                 return self.send(save_language(self.server.home,msg.get('language')))

@@ -1,5 +1,6 @@
 import {brand,languages,locale,tr,local as L,libraryLabel,macOS} from './i18n.js'
 import {esc,fmt,options,api,toast,btn} from './app.js'
+import {themeOptions} from './themes.js'
 import {updateButton} from './updates.js'
 
 // The chooser is read-only until a card is activated. Display names never identify a library.
@@ -28,6 +29,7 @@ export function showModes(root,meta){
  }
  root.innerHTML=`<div id="mode-home">
    <div class="mode-top"><div class="mode-logo">${emblem()}<b>${brand}</b></div>
+   ${themeOptions(true)}
    <select id="mode-language" aria-label="${tr('界面语言')}">${options(languages,locale)}</select>
    ${macOS?btn('mac-quit',icon('power'),'','ib',`title="${tr('退出 Euboulia')}" aria-label="${tr('退出 Euboulia')}"`):''}</div>
    <section class="mode-stage">

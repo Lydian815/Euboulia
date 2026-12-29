@@ -2,6 +2,7 @@ import {tr,brand,english,libraryLabel,macOS,macHome,local as L,locale,languages,
 import {renderAnalysis} from './quick.js'
 import {updateButton,showUpdates,startUpdates} from './updates.js'
 import {resumeGuide,showGuide} from './guide.js'
+import {themeOptions,installThemes} from './themes.js'
 import {showModes} from './modes.js'
 import {renderMTT} from './mtt.js'
 import {showResults,resultsAction,openHand,curveTools} from './results.js'
@@ -55,7 +56,7 @@ export async function api(op,body={},signal){
  signal?.addEventListener("abort",cancel,{once:true})
  try{
  const headers={'Content-Type':'application/json'}
- const r=await fetch('/api/'+op,{method:'POST',headers,cache:'no-store',signal,keepalive:op==='guide-seen',body:JSON.stringify({...body,...(body.scope?{scope:{...body.scope,generation}}:{}),generation,session,scopeVersion,requestId})})
+ const r=await fetch('/api/'+op,{method:'POST',headers,cache:'no-store',signal,keepalive:op==='guide-seen'||op==='theme',body:JSON.stringify({...body,...(body.scope?{scope:{...body.scope,generation}}:{}),generation,session,scopeVersion,requestId})})
  const data=await r.json().catch(()=>({error:tr("本地服务响应格式异常")}))
  if(signal?.aborted||generation!==S.meta.generation)throw new DOMException(tr("已取消"),'AbortError')
  if(!r.ok&&[401,403,409].includes(r.status)&&op!=='meta'&&['overview','positions','players','player-names','hands','hand','bookmarks','quick','chart-fees','basic-stats','lines','mtt-stats'].includes(op)){
@@ -266,6 +267,7 @@ function settings(){
  const intro=L('εὐβουλία · 好的考虑','εὐβουλία · Good deliberation')
  dialog(tr("设置"),`<div class="fields">
  <div class="settings-brand">${emblem()}<strong>${brand}</strong><small>${intro}</small></div>
+ ${themeOptions()}
  ${macOS?macTools():''}
  <label>${tr("界面语言")}<select id="language" autofocus>${options(languages,language)}</select></label>
  <small>${tr("保存后将刷新当前页面，所有牌库共用此设置。")}</small>
@@ -439,4 +441,5 @@ if(macOS){
   macChannel.onmessage=e=>{if(e.data==='quit')quitPage()}
  }
 }
+installThemes(api,toast)
 boot()

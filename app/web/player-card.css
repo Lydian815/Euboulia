@@ -61,7 +61,7 @@ tbody tr:hover{background:color-mix(in srgb,var(--hover) 55%,transparent)}
 .num small.warn{color:var(--gold)}
 .noSamples .num small,.noSamples .kpi small{display:none}
 .noSamples .num b{text-align:center}
-.none{color:var(--faint);opacity:.6}
+.none{color:var(--faint)}
 .split th,.split td{border-top:1px solid var(--line)}
 .blind th:first-child{width:84px}
 .blind thead th:not(:first-child),.blind .num b{color:var(--c)}

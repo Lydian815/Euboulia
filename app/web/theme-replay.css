@@ -1,0 +1,55 @@
+/* Profit overview. The SVG and legend share --net, --sd, --ns and --ev.
+   Let the theme control the axes, grid and zero line independently. */
+html[data-theme]:not([data-theme=sand]) .sand .mini-label.ev-head>span,
+html[data-theme]:not([data-theme=sand]) .sand .ev-head .metric-rate{color:var(--ev)}
+html[data-theme]:not([data-theme=sand]) .sand .mini-label.pace-head>span,
+html[data-theme]:not([data-theme=sand]) .sand .pace-head strong{color:var(--good)}
+html[data-theme]:not([data-theme=sand]) .sand .stats-open{color:var(--accent)}
+html[data-theme]:not([data-theme=sand]) .sand .stats-open:hover{background-color:var(--light)}
+html[data-theme]:not([data-theme=sand]) .sand .chart-fees{border-color:var(--stroke);background:var(--panel);color:var(--ink)}
+html[data-theme]:not([data-theme=sand]) .chart-fees .fee-stat:first-child{background:var(--light);color:var(--accent)}
+html[data-theme]:not([data-theme=sand]) .chart-fees .fee-stat+.fee-stat{border-color:var(--stroke)}
+html[data-theme]:not([data-theme=sand]) .chart-fees .fee-amount{color:var(--body)}
+html[data-theme]:not([data-theme=sand]) .chart-block .bubble{background:var(--raised);border-color:var(--line);box-shadow:var(--shadow)}
+html[data-theme]:not([data-theme=sand]) .chart-block #drag-band{opacity:.19}
+html[data-theme]:not([data-theme=sand]) .chart-block #point-info i{box-shadow:0 0 0 1px var(--deep)}
+html[data-theme]:not([data-theme=sand]) .chart-block .legend-item.off:not(:disabled){opacity:1;color:var(--muted)}
+html[data-theme]:not([data-theme=sand]) .chart-block .legend-item.off .swatch{opacity:.45}
+
+/* Keep the deck's red, green, blue and charcoal faces with white ranks.
+   A fine rim separates spades from both dark seats and the hand list. */
+html[data-dark] .rp-cards i,
+html[data-dark] .sheet .poker-card{
+  box-shadow:inset 0 0 0 1px #ffffff40,inset 0 1px 2px #ffffff18,0 2px 4px #0005;
+}
+html[data-dark] .rp-cards i.rp-back{
+  border-color:var(--line);
+  background:repeating-linear-gradient(45deg,var(--soft) 0 3px,var(--line) 3px 5px);
+  box-shadow:inset 0 0 0 1px var(--deep);
+}
+html[data-dark] .rp .rp-event{--cap:none;--rim:0 0 transparent;--foot:0 0 transparent}
+html[data-dark] .rp .rp-event.lit,
+html[data-dark] .rp .rp-street-btn.lit{color:var(--accent);background-color:var(--light);border-color:var(--accent)}
+html[data-dark] .rp .rp-event.lit{text-decoration:underline;text-underline-offset:4px}
+html[data-dark] .rp .rp-event:not(.lit):hover{background-color:var(--raised)}
+html[data-dark] .rp-felt{
+  background:radial-gradient(ellipse,#225847,#0c372e);
+  border-color:var(--raised);
+  box-shadow:0 0 0 1px var(--line),0 6px 16px #0005,inset 0 0 0 2px #84b8a26b,inset 0 0 40px #041e19;
+}
+html[data-dark] .rp-stage .rp-seat{
+  color:var(--ink);background:var(--raised);border-color:var(--line);box-shadow:0 3px 9px #0006;
+}
+html[data-dark] .rp-stage .rp-seat.active{
+  background:var(--panel);border-color:var(--accent);
+  box-shadow:0 0 0 2px var(--deep),0 0 0 4px var(--accent),0 5px 15px #0006;
+}
+html[data-dark] .rp-stage .rp-seat.folded:not(.active){
+  color:var(--muted);background:var(--deep);border-color:var(--stroke);box-shadow:none;
+}
+html[data-dark] .rp-stage .rp-bet{
+  background:#0b2c25;color:#f0f9f5;border-color:#8ac0ae;box-shadow:0 2px 6px #0007;
+}
+html[data-dark] .rp-stage .rp-bet.current{background:var(--gold);color:#211804;border-color:#fff0c4}
+html[data-dark] .rp-stage .rp-runs>div>span:first-child{background:#0b2c25;color:#f0f9f5}
+html[data-dark] .rp-caption{color:var(--ink)}

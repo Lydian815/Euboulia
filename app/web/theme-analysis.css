@@ -1,0 +1,87 @@
+/* Both the embedded stats page and the player dialog host a shadow tree.
+   The dialog's own light switch still takes precedence. */
+html[data-dark] .sand .player-name{color:var(--accent)}
+html[data-theme]:not([data-theme=sand]) .stats-page-card,
+html[data-dark] .player-card:not(.light){
+  color-scheme:inherit;
+  --ink:inherit;
+  --muted:inherit;
+  --faint:inherit;
+  --line:inherit;
+  --panel:inherit;
+  --accent:inherit;
+  --hover:inherit;
+  --gold:inherit;
+  --blue:inherit;
+  --green:var(--profit);
+  --red:var(--loss);
+  --violet:var(--purple);
+  --cyan:color-mix(in srgb,var(--net) 52%,var(--blue));
+  --surface:var(--panel);
+  --bg:var(--deep);
+  --button:var(--raised);
+  --track:var(--line);
+  --rule:var(--stroke);
+  --head:var(--soft);
+  --total:var(--tint);
+  --focus:var(--accent);
+  --shade:#0005;
+}
+html[data-theme]:not([data-theme=sand]) .stats-page-card{
+  --surface:var(--paper);
+  --panel:var(--paper);
+  --head:var(--side);
+}
+
+/* Line editor and pivot. Keep sample sizes legible on the strongest heat. */
+html[data-dark] :is(.la-size.set,.la-example){
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--line));
+}
+html[data-dark] .la-editor+.la-run{box-shadow:0 -4px 14px #0002}
+/* In the forest palette the accent and profit lines would both be green. */
+html[data-theme=forest] .la-graph{--accent:var(--gold)}
+html[data-theme]:not([data-theme=sand]) .la-graph polyline+polyline{stroke-dasharray:7 4}
+html[data-dark] .la-cell.won{--heat-ink:var(--profit)}
+html[data-dark] .la-cell.lost{--heat-ink:var(--loss)}
+html[data-dark] .la-cell.level{--heat-ink:var(--accent)}
+html[data-dark] .la-cell:is(.won,.lost,.level){
+  background-color:color-mix(in srgb,var(--heat-ink) calc(var(--heat) * 75%),var(--panel));
+}
+html[data-dark] .la-cell:is(.won,.lost) strong{
+  color:color-mix(in srgb,var(--heat-ink) 82%,var(--ink));
+}
+html[data-dark] .la-cell small{color:color-mix(in srgb,var(--body) 60%,var(--ink))}
+
+/* These two range grids receive different scales from the report renderers. */
+html[data-dark] :is(.la-cell,.la-grid button,.la-tabs button,.la-link,.la-evidence,
+                    .q-modes button,.quick .q-link,.quick .subtle,.quick .fav button,
+                    .quick .q-tabs button,.quick .street button,.mt-report button:not(.btn)){
+  --cap:none;
+  --rim:0 0 transparent;
+  --foot:0 0 transparent;
+}
+html[data-dark] .la-grid button:enabled{
+  background-color:color-mix(in srgb,var(--accent) calc(var(--heat) * 42%),var(--paper));
+  color:var(--ink);
+}
+html[data-dark] .la-grid button:enabled:is(:hover,:focus-visible){
+  border-color:var(--accent);
+}
+html[data-dark] .quick .q-range div{
+  background:color-mix(in srgb,var(--accent) calc(var(--weight) * .56),var(--paper));
+  color:var(--ink);
+}
+html[data-dark] .quick .q-range small{color:inherit}
+html[data-dark] .quick .primary,
+html[data-dark] .quick .primary:hover:not(:disabled){color:var(--on-accent)}
+html[data-dark] .quick dialog::backdrop{background:#0008}
+
+/* MTT summaries, stack-depth bars and EV chart. */
+html[data-theme]:not([data-theme=sand]) .mt-strip>div:first-child,
+html[data-theme]:not([data-theme=sand]) .mt-bands button[aria-pressed=true]{background:var(--light)}
+html[data-theme]:not([data-theme=sand]) .mt-bands button[aria-pressed=false] i{
+  background:color-mix(in srgb,var(--accent) 56%,var(--line));
+}
+html[data-theme]:not([data-theme=sand]) .mt-scroll tbody tr:hover>*{background:var(--soft)}
+html[data-theme]:not([data-theme=sand]) .mt-series-2{color:var(--ev)}
+html[data-theme]:not([data-theme=sand]) .mt-plot i{border-color:var(--muted)}
