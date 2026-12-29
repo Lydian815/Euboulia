@@ -1,5 +1,8 @@
-"""English translations for server-generated status text. Keep all stored data unchanged."""
-import re
+"""Localize generated status text only. Never walk user-provided record values."""
+from functools import lru_cache
+from pathlib import Path
+import json,re
+from locations import LANGUAGES
 
 EN={
     "原文块损坏": "Corrupted hand history block",
@@ -307,23 +310,48 @@ EN.update({
 })
 _parts=re.compile('|'.join(map(re.escape,sorted(EN,key=len,reverse=True))))
 
-def message(text):
-    if not text:return text
-    if text in EN:return EN[text]
-    return _parts.sub(lambda m:EN[m[0]],text)
+@lru_cache(maxsize=1)
+def _catalog():
+    # The UI module contains an exported JSON object. Never execute JS in Python.
+    try:
+        module=(Path(__file__).parent/'web'/'locales.js').read_text('utf-8-sig')
+        start=re.search(r'export\s+const\s+locales\s*=\s*(?=\{)',module)
+        if start:
+            data,_=json.JSONDecoder().raw_decode(module,start.end())
+            if isinstance(data,dict):return data
+    except (OSError,ValueError):pass
+    return {}
 
-def translate_response(op,data):
+@lru_cache(maxsize=len(LANGUAGES))
+def _strings(locale):
+    if locale=='en':return EN
+    table=_catalog().get(locale,{})
+    def lookup(zh,en):
+        value=table.get(en) if isinstance(table,dict) else None
+        if isinstance(value,str) and value:return value
+        return zh if locale=='zh-TW' else en
+    return {k:lookup(k,v) for k,v in EN.items()}
+
+def message(text,locale='en'):
+    if not text or locale=='zh-CN':return text
+    strings=_strings(locale)
+    if text in strings:return strings[text]
+    return _parts.sub(lambda m:strings[m[0]],text)
+
+def translate_response(op,data,locale='en'):
     # Do not translate identifiers, file paths, player names, notes or hand histories.
+    if locale=='zh-CN':return data
     if op=='meta':
         data=dict(data)
-        if data.get('recovery'):data['recovery']=message(data['recovery'])
-        if data.get('source')=='尚无来源' and not data.get('sources'):data['source']=EN['尚无来源']
-        if data.get('job'):data['job']=translate_response('job',data['job'])
+        strings=_strings(locale)
+        if data.get('recovery'):data['recovery']=message(data['recovery'],locale)
+        if data.get('source')=='尚无来源' and not data.get('sources'):data['source']=strings['尚无来源']
+        if data.get('job'):data['job']=translate_response('job',data['job'],locale)
         if data.get('capabilities'):
-            data['capabilities']={EN.get(k,k):EN.get(v,v) if isinstance(v,str) else v
+            data['capabilities']={strings.get(k,k):strings.get(v,v) if isinstance(v,str) else v
                                   for k,v in data['capabilities'].items()}
     elif op=='batches':
-        data=dict(data,rows=[translate_response('job',row) for row in data['rows']])
+        data=dict(data,rows=[translate_response('job',row,locale) for row in data['rows']])
     elif op in ('job','job-cancel','import','prepare-stats') and data.get('message'):
-        data=dict(data,message=message(data['message']))
+        data=dict(data,message=message(data['message'],locale))
     return data

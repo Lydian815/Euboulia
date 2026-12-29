@@ -1,8 +1,28 @@
-export const english=document.documentElement.lang==='en'
+import {locales} from './locales.js'
+
+export const languages=[
+ ['en','English'],['zh-CN','简体中文'],['zh-TW','繁體中文'],['fr','Français'],['de','Deutsch'],
+ ['es','Español'],['ru','Русский'],['pt-BR','Português (Brasil)'],['ja','日本語'],['it','Italiano']
+]
+export const locale=languages.find(([code])=>code===document.documentElement.lang)?.[0]||'en'
+export const numberLocale=locale==='en'?'en-US':locale
+// Older views select a source language with this flag. Localize English labels at
+// their definition, never by replacing text in rendered names or hand histories.
+export const english=locale!=='zh-CN'
+const table=english&&locale!=='en'?locales[locale]:null
+export function translate(en,fallback=en){
+ if(!table||typeof en!=='string')return en
+ const value=Object.hasOwn(table,en)?table[en]:null
+ return typeof value==='string'&&value?value:fallback
+}
+export function local(zh,en){
+ if(!english)return zh
+ return translate(en,locale==='zh-TW'?zh:en)
+}
 export const macOS=document.documentElement.dataset.desktop==='mac'
 export const macHome='~/Library/Application Support/Euboulia'
-export const brand=english?'Euboulia':'Euboulia · 良谋'
-export function tr(zh){return english?(messages[zh]??zh):zh}
+export const brand=locale==='zh-TW'?'Euboulia · 良謀':english?'Euboulia':'Euboulia · 良谋'
+export function tr(zh){return local(zh,Object.hasOwn(messages,zh)?messages[zh]:zh)}
 export const libraryLabel=name=>name==='本地牌库'?tr(name):name
 const messages={
  "退出 Euboulia":"Quit Euboulia",

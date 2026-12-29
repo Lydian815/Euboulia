@@ -128,3 +128,12 @@ hr{border:0;border-top:1px solid var(--stroke);width:100%}summary{cursor:pointer
 .rail .brand small{color:var(--body);background:none;border:none;font-size:14px;font-weight:500;letter-spacing:1px;vertical-align:1px}
 :lang(en) .main-nav button,:lang(en) .import-nav{font-size:13px}
 :lang(en) .curve-tools .periods button{padding-inline:8px}
+/* Allow longer localized labels to wrap without obscuring adjacent controls. */
+html:not(:lang(zh)) .main-nav button,html:not(:lang(zh)) .import-nav{font-size:13px}
+.layout:not(.folded) .rail :is(.main-nav button,.import-nav){height:auto;min-height:41px;padding-block:5px}
+.layout:not(.folded) .rail :is(.main-nav button,.import-nav) span,.guide .guide-step span{white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.layout:not(.folded) .rail :is(.main-nav button,.import-nav) .ico{flex-shrink:0}
+.guide #guide-language{min-width:0;max-width:42%;background:var(--panel);border:1px solid var(--stroke);border-radius:8px;padding:5px 8px}
+.drawer.guide .guide-parts button,.drawer.guide>footer button{white-space:normal}
+.drawer.guide .guide-parts button{min-width:0;overflow-wrap:anywhere}
+.drawer.guide article{overflow:auto}

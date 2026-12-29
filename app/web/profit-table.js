@@ -1,7 +1,6 @@
 import {esc,fmt,money,tone} from './app.js'
 
-const en=document.documentElement.lang==='en'
-const t=(zh,eng)=>en?eng:zh
+import {local as t} from './i18n.js'
 const labels={stakes:t('级别','Stakes'),position:t('位置','Position'),month:t('月份','Month'),source:t('平台','Room')}
 let selected='stakes',preferOpen
 const heading=t('盈利明细','Results by group')
@@ -13,7 +12,7 @@ const metric=(key,unit)=>({
  rake100:t('抽水 bb/100','Rake bb/100'),vpip:'VPIP',pfr:'PFR',threeBet:'3Bet',
  wtsd:'WTSD',wsd:'W$SD',wwsf:'WWSF'
 })[key]
-const columns=['players','net','bb100','ev','ev100','vpip','pfr','threeBet','wtsd','wsd','wwsf','rake','rake100','diff']
+const metrics=['players','net','bb100','ev','ev100','vpip','pfr','threeBet','wtsd','wsd','wwsf','rake','rake100','diff']
 function describe(key,multi){
  return ({
   players:t('每位入选玩家每手计一次。','One row per selected player per deal.'),
@@ -50,6 +49,7 @@ function drill(dim,row,report,s){
  }
  // Cash stakes are indexed by all three components. Do not drop the
  // zero straddle, as that explicitly means an ordinary table.
+ if(dim==='stakes'&&k[0]==='CHIPS')return {bb:k[1]}
  if(dim==='stakes'&&report.multi)return {currency:k[0],bb:k[1],straddle:k[2]}
  // The packed GG reader can drill on BB only when that BB is unambiguous.
  if(dim==='stakes'&&report.stakes.filter(x=>x.key[1]===k[1]).length===1)return {bb:k[1]}
@@ -73,6 +73,7 @@ export function mountProfitTable(ctx,curve){
  const large=curve.player_hands>1500000
  let open=preferOpen??!large, report, pending, error='', sort='', descending=true
  const tabs=Object.keys(labels)
+ const columns=ctx.meta.mtt?metrics.filter(k=>!k.startsWith('rake')):metrics
  const unit=ctx.meta.multi?'BB':s.unit
  function render(){
   if(signal.aborted)return

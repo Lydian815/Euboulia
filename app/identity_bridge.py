@@ -88,6 +88,19 @@ def title(v):
 def scope_for(db,raw,roles=None):
     if not isinstance(raw,dict):raise ValueError('筛选范围格式无效。')
     fields={'generation','subject','opponent','relation','start','end','positions','showdown','lo','hi','unit','mode','source'}
+    if getattr(db,'mtt',False):
+        fields.update(('tournament','level','mttSB','mttAnte'))
+        for key in ('mttSB','mttAnte'):
+            v=raw.get(key)
+            if v is not None and (type(v)!=int or not 0<=v<10**12):
+                raise ValueError('Check tournament ID and level.')
+        event=raw.get('tournament','')
+        level=raw.get('level')
+        if type(event)!=str or (event and (len(event)>30 or not event.isascii() or not event.isdigit())) or (
+                level is not None and (type(level)!=int or not 1<=level<=99999)):
+            raise ValueError('Check tournament ID and level.')
+        if raw.get('currency') or raw.get('straddle') is not None or raw.get('unit','BB')!='BB':
+            raise ValueError('GG MTT · BB only')
     if set(raw)-fields-scope_filters.FIELDS:raise ValueError('存在未支持的范围字段，已拒绝执行。')
     s=dict(raw)
     scope_filters.validate(s)

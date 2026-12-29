@@ -71,6 +71,13 @@ def register(db,scope):
     db.create_function('sand_preflop',3,classify,deterministic=True)
 
 def add_sql(scope,tests,args,player=True):
+    event=[]
+    for key,column in (('tournament','tournament'),('level','level'),('mttSB','sb'),('mttAnte','ante')):
+        if scope.get(key) not in (None,''):
+            event.append(column+'=?')
+            args.append(scope[key])
+    if event:
+        tests.append('h.id IN (SELECT hid FROM mtt_hands WHERE '+' AND '.join(event)+')')
     if scope.get('currency'):
         tests.append('h.currency=?')
         args.append(scope['currency'])

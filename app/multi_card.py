@@ -30,7 +30,8 @@ def write(db,hid,seats,moves,bb):
             step=round(bb*100)
             calls=Counter()
             acted={}
-        if v in LETTERS:
+        # A forced all-in followed by an automatic fold has no decision.
+        if v in LETTERS and not (v == 'fold' and i in allin):
             facing=high-calls[i]
             can=(stacks[i]-paid[i]>facing and bool(live-allin-{i}) and
                  (i not in acted or high-acted[i]>=step))
@@ -43,7 +44,7 @@ def write(db,hid,seats,moves,bb):
             calls[i]=to
             if v=='straddle':step=to
             if v=='raise' and to>=high+step:step=to-high
-            high=max(high,to)
+            high=max(high,to,round(bb*100) if v=='bb' else 0)
     def add(i,k,hit,rival=None):
         stats[i].append((k,int(hit),rival))
     three={}

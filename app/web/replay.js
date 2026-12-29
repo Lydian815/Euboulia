@@ -1,6 +1,5 @@
-import {english} from './i18n.js'
+import {local as L,english,translate} from './i18n.js'
 import {esc,fmt,tone,money} from './app.js'
-const L=(zh,en)=>english?en:zh
 const suit={c:'♣',s:'♠',d:'♦',h:'♥'}
 export function bigCards(text,hidden=false){
  const list=hidden?['?','?']:String(text||'').match(/[2-9TJQKA][cdhs]/g)||[]
@@ -9,8 +8,8 @@ export function bigCards(text,hidden=false){
 const streets={preflop:L('翻前','Preflop'),flop:L('翻牌','Flop'),turn:L('转牌','Turn'),river:L('河牌','River'),end:L('结算','Results')}
 const verbs={sb:L('小盲','SB'),bb:L('大盲','BB'),ante:L('前注','Ante'),straddle:L('抓盲','Straddle'),check:L('过牌','Checks'),fold:L('弃牌','Folds'),call:L('跟注','Calls'),bet:L('下注','Bets'),raise:L('加注至','Raises to'),return:L('退回','Returned')}
 const ranks={high_card:'高牌',one_pair:'一对',two_pair:'两对',three_of_a_kind:'三条',straight:'顺子',flush:'同花',full_house:'葫芦',four_of_a_kind:'四条',straight_flush:'同花顺'}
-const rank=x=>x?(english?x.replaceAll('_',' '):ranks[x]):''
-const runLabel=i=>L('第 '+(i+1)+' 板','Board '+(i+1))
+const rank=x=>x?(ranks[x]?L(ranks[x],x.replaceAll('_',' ')):x):''
+const runLabel=i=>english?translate('Board ')+(i+1):'第 '+(i+1)+' 板'
 const runouts=r=>(r.boards?.length?r.boards:[r.board]).map(b=>String(b||'').replace(/\s/g,''))
 export function finalBoards(r,cards){
  const boards=runouts(r)
@@ -19,7 +18,7 @@ export function finalBoards(r,cards){
 }
 const control=(op,text,val='',cls='btn',off=false)=>`<button type="button" data-rp="${op}" data-value="${val}" class="${cls}" ${off?'disabled':''}>${text}</button>`
 const round=n=>Math.round(n*100)/100
-export const currencySymbol=code=>code==='CNY'?'¥':code==='EUR'?'€':code==='GBP'?'£':'$'
+export const currencySymbol=code=>code==='CHIPS'?'':code==='CNY'?'¥':code==='EUR'?'€':code==='GBP'?'£':'$'
 export function mountReplay(p,r,decision,unit){
  const host=p.querySelector('.rp'),people=r.participants,actions=r.actions||[],bb=r.bb
  p.classList.add('rp-open')

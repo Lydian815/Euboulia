@@ -1,6 +1,5 @@
 import {btn,esc,dialog,toast} from './app.js'
-import {macOS,macHome} from './i18n.js'
-const L=(zh,en)=>document.documentElement.lang==='en'?en:zh
+import {macOS,macHome,local as L,locale} from './i18n.js'
 let state={},drawer,started=false,seen='',timer,sequence=0,closing=false
 const label=()=>state.state==='downloading'?L('正在下载','Downloading')+' '+percent()+'%':
  state.available?(state.private?L('公开版 ','Public '):L('发现新版 ','Update '))+state.latest:
@@ -63,7 +62,7 @@ function draw(){
  ${s.installed?action('show',L('打开安装目录','Open folder')):''}</div>
  <label style="display:flex;align-items:center;gap:9px"><input type="checkbox" style="width:16px;height:16px;margin:0;accent-color:var(--accent)" data-update-auto ${s.auto?'checked':''} ${pending?'disabled':''}>${L('每日自动检查一次','Check automatically once a day')}</label>
  <small>${L('仅向 GitHub 请求公开版本信息，不上传牌谱、统计或玩家数据。','Checks only request public release information. No hands, stats or player data are sent.')}</small>
- ${s.checked?'<small>'+L('上次检查 ','Last checked ')+esc(new Date(s.checked*1000).toLocaleString())+'</small>':''}
+ ${s.checked?'<small>'+L('上次检查 ','Last checked ')+esc(new Date(s.checked*1000).toLocaleString(locale))+'</small>':''}
  </div>`
 }
 async function request(action,params={}){

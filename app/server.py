@@ -10,7 +10,7 @@ from locations import data_folder,language,save_language
 import messages
 ROOT=Path(__file__).resolve().parent
 WEB=ROOT/'web'
-ROUTES={'/','/overview','/positions','/hands','/players','/research/lines','/popup'}
+ROUTES={'/','/overview','/positions','/hands','/players','/research/lines','/popup','/mtt','/mtt-hud'}
 MIME={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8',
       '.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.woff2':'font/woff2','.png':'image/png'}
 ASSETS={'/'+f.name:f for f in WEB.iterdir() if f.is_file() and f.suffix in MIME}
@@ -39,8 +39,7 @@ class Handler(BaseHTTPRequestHandler):
             if data:self.wfile.write(data)
         except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError,TimeoutError):pass
     def error(self,code,message):
-        text=str(message)
-        if language(self.server.home)=='en':text=messages.message(text)
+        text=messages.message(str(message),language(self.server.home))
         self.send(dict(error=text,code=code),code=code)
     def allowed(self):
         host=self.headers.get('Host','')
@@ -69,8 +68,9 @@ class Handler(BaseHTTPRequestHandler):
         content=file.read_bytes()
         if desktop and file.name=='index.html':
             content=content.replace(b'<html ',b'<html data-desktop="mac" ',1)
-        if file.name=='index.html' and language(self.server.home)=='zh-CN':
-            content=content.replace(b'lang="en"',b'lang="zh-CN"',1)
+        if file.name=='index.html':
+            current=language(self.server.home)
+            content=content.replace(b'lang="en"',f'lang="{current}"'.encode('ascii'),1)
         self.send(content,MIME[file.suffix])
     def do_POST(self):
         if not self.allowed():return self.error(403,'仅允许同源本机访问。')
@@ -107,8 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             if op=='language':
                 if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
                 return self.send(save_language(self.server.home,msg.get('language')))
-            english=language(self.server.home)=='en'
-            if op=='export':msg['english']=english
+            current=language(self.server.home)
+            if op=='export':msg['english']=current!='zh-CN'
             data=self.server.workspace.call(op,msg)
             if op=='meta':
                 home=self.server.home
@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
                 except (OSError,UnicodeError):pending=False
                 data=dict(data,guideSeen=(home/'guide-seen').is_file(),tourSeen=(home/'tour-seen').is_file(),
                           tourPending=pending and bool(data.get('hands')))
-            if english:data=messages.translate_response(op,data)
+            if current!='zh-CN':data=messages.translate_response(op,data,current)
             self.send(data,'text/csv; charset=utf-8' if op=='export' else 'application/json; charset=utf-8')
         except Stale as exc:self.error(409,exc)
         except InterruptedError:self.error(409,'已取消。')

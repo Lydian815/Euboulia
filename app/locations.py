@@ -1,6 +1,8 @@
 from pathlib import Path
 import sys
 
+LANGUAGES=('en','zh-CN','zh-TW','fr','de','es','ru','pt-BR','ja','it')
+
 def data_folder():
     if sys.platform=='darwin':
         return Path.home()/'Library'/'Application Support'/'Euboulia'
@@ -8,13 +10,14 @@ def data_folder():
 
 def language(home):
     try:
-        if (home/'language.txt').read_text('ascii').strip()=='zh-CN':return 'zh-CN'
+        value=(home/'language.txt').read_text('ascii').strip()
+        if value in LANGUAGES:return value
     except (OSError,UnicodeError):pass
     return 'en'
 
 def save_language(home,value):
     from tempfile import NamedTemporaryFile
-    if value not in ('en','zh-CN'):raise ValueError('Unsupported language')
+    if value not in LANGUAGES:raise ValueError('Unsupported language')
     with NamedTemporaryFile(dir=home,delete=False) as f:
         f.write(value.encode('ascii'))
     temp=Path(f.name)

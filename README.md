@@ -4,9 +4,19 @@
 
 ![Euboulia free poker tracker](posters/en/00-cover.png)
 
-Euboulia 1.1.0 is a local cash game review tool for Windows x64 and macOS 15 or later. It supports GG, WPK (PKNG and PMS) and English PokerStars no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
+Euboulia 1.2.0 is a local poker review tool for Windows x64 and macOS 15 or later. It supports GG, WPK (PKNG and PMS) and English PokerStars no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
 
 Free to use, with no subscription or sign-in. The application runs locally and keeps your hand histories on your PC.
+
+## GG tournaments in 1.2.0
+
+From **Libraries & Import**, select **New GG MTT library**. Choose an English GG no-limit Hold’em tournament hand history (TXT), a ZIP or a folder, then import. Keep cash games in their existing libraries. Payout summaries alone do not contain playable hands.
+
+- **Tournament overview** groups hands by event and blind level. Drill down to review positions, starting stacks, chip results, BB and all-in chip EV. Use the same filters for hands, quick filters and line analysis.
+- **MTT HUD** is free and works on imported hands. Compare open shoves, reshoves, calls and folds facing shoves by starting stack and position. Hover for the count and eligible opportunities.
+- Each hand uses its own big blind. Incomplete all-in EV stays unknown. Chips and chip EV cannot determine prizes, buy-ins, bounties, ROI or ICM.
+
+Choose English (default), Simplified or Traditional Chinese, French, German, Spanish, Russian, Brazilian Portuguese, Japanese or Italian in the guide or settings. New translations combine manually reviewed poker terms with machine translation. Some messages fall back to English. Names and original histories stay unchanged.
 
 ## macOS
 
@@ -17,11 +27,11 @@ Quit Euboulia before backing up ~/Library/Application Support/Euboulia. On macOS
 ## Windows
 
 1. Extract `Euboulia-Win64.zip` into a writable folder and run `Euboulia.exe`. Microsoft Edge WebView2 Runtime is required.
-2. The first launch opens a five-step guide in English. Use **Next**, the chapter list or the arrow keys. Press Esc to dismiss it. Reopen **Getting started** above **Libraries & Import** at any time.
+2. The first launch opens a guide in English. Use **Next**, the chapter list or the arrow keys. Press Esc to dismiss it. Reopen **Getting started** above **Libraries & Import** at any time.
 3. Select **Libraries & Import** to load a GG folder or a single file. Folders can contain just ZIPs. All subfolders, nested ZIPs, TXT files and UTF-8 CSV files with a full hand in each `raw` cell are read in one batch. Extract RAR files first.
 4. Select **Player Stats Popup** to review the current filters, or click a name in **Players & Groups** to open an individual report.
 
-Choose **简体中文** in the guide or change **Settings → Interface language**. The preference applies to all libraries. Back up the entire `local` directory with the app closed. Keep that directory private.
+Choose your language in the guide or change **Settings → Interface language**. The preference applies to all libraries. Back up the entire `local` directory with the app closed. Keep that directory private.
 
 ## Table-aware HUD
 
@@ -78,7 +88,7 @@ The comparisons use separate published runs, different hands and different stati
 
 ## Building Euboulia
 
-To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.1.0/Euboulia-Dependencies-Win64.zip) alongside the source folder. The PowerShell commands below require Visual Studio 2022 with MSVC x64, the Windows SDK and the .NET Framework 4.x C# compiler.
+To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.2.0/Euboulia-Dependencies-Win64.zip) alongside the source folder. The PowerShell commands below require Visual Studio 2022 with MSVC x64, the Windows SDK and the .NET Framework 4.x C# compiler.
 
 ## 中文说明
 
@@ -86,13 +96,23 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 与 macOS 15 及以上版本的本地现金桌复盘工具，当前版本为 1.1.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 与 macOS 15 及以上版本的本地扑克复盘工具，当前版本为 1.2.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
-首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
+### 1.2.0 赛事复盘
 
-五步教程介绍导入、筛选、盈利曲线、玩家统计和手牌回放。点击章节或用左右方向键切换，按 Esc 可退出。关闭后不再自动弹出，随时可点左下角「牌库管理与导入」上方的「使用教程」重看。教程里的图例为示意，不会写入示例牌谱。
+进入 **牌库管理与导入 → 新建 GG 锦标赛库**，选择 GG 英文无限注德州扑克锦标赛 TXT、ZIP 或文件夹，确认导入。现金桌仍使用原牌库。仅含获奖结果的赛事摘要缺少逐手行动，无法用于复盘。
 
-点击左侧「设置」选择简体中文或 English，保存后刷新当前页。语言偏好保存在本机 `local/language.txt`，适用于所有牌库。玩家名、分组名和原始牌谱保持原样。
+- **赛事概览** 可以按赛事、盲注级别、位置和起始筹码深度查看净筹码、BB 和全下筹码 EV。选中赛事或级别后，可以继续看手牌、快捷筛选和线路分析。
+- **免费 MTT HUD** 基于已导入的手牌，按起始深度与位置拆解开推、再推、跟推和面对推弃牌。悬停可看命中数与机会数。
+- 每手按当时大盲换算。无法可靠计算的全下 EV 保留未知。筹码结果不能推算实际奖金、买入、赏金、ROI 或 ICM。
+
+支持英语、简体中文、繁体中文、法语、德语、西班牙语、俄语、巴西葡萄牙语、日语及意大利语。新增译文结合人工校对的扑克术语与机器翻译，部分提示会回退至英文。
+
+首次启动默认显示英文。点击教程右上角的语言菜单可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
+
+教程介绍导入、筛选、盈利曲线、玩家统计和手牌回放。点击章节或用左右方向键切换，按 Esc 可退出。关闭后不再自动弹出，随时可点左下角「牌库管理与导入」上方的「使用教程」重看。教程里的图例为示意，不会写入示例牌谱。
+
+点击左侧「设置」选择界面语言，保存后刷新当前页。语言偏好保存在本机 `local/language.txt`，适用于所有牌库。玩家名、分组名和原始牌谱保持原样。
 
 **Mac 安装**　按芯片选择 Apple Silicon 或 Intel 压缩包。解压后将 Euboulia.app 拖入「应用程序」，双击后会在默认浏览器打开本机界面。软件内置运行环境，使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。请先核对发行页 SHA-256 校验值，再决定是否在「系统设置 → 隐私与安全性」允许打开。Mac 版可检查更新，需退出应用后手动替换应用程序。牌库在 `~/Library/Application Support/Euboulia`，备份前请退出应用。
 
@@ -151,7 +171,7 @@ Windows 版左下角「检查更新」默认每日向 GitHub 查询一次公开�
 
 ## 从源码构建
 
-使用 Windows PowerShell、Visual Studio 2022 的 MSVC x64 C++ 工具和 Windows SDK，以及系统 .NET Framework 4.x 的 C# 编译器。仓库不跟踪运行库、预编译依赖、构建输出和个人数据。将配套的 [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.1.0/Euboulia-Dependencies-Win64.zip) 放在源码根目录的上一级，在含 `Build.ps1` 的根目录执行以下命令。
+使用 Windows PowerShell、Visual Studio 2022 的 MSVC x64 C++ 工具和 Windows SDK，以及系统 .NET Framework 4.x 的 C# 编译器。仓库不跟踪运行库、预编译依赖、构建输出和个人数据。将配套的 [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.2.0/Euboulia-Dependencies-Win64.zip) 放在源码根目录的上一级，在含 `Build.ps1` 的根目录执行以下命令。
 
 ```powershell
 Expand-Archive -LiteralPath ..\Euboulia-Dependencies-Win64.zip -DestinationPath .

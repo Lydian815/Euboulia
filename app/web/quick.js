@@ -1,7 +1,6 @@
 import {cardViews,cardLabel,cardOrder} from './line_cards.js'
-import {english} from './i18n.js'
+import {english,local as L,translate as textLabel,numberLocale} from './i18n.js'
 import {renderLines} from './lines.js'
-const L=(zh,en)=>english?en:zh
 let manual=false
 const drafts=new Map()
 export function renderAnalysis(ctx){
@@ -69,16 +68,21 @@ const copy={
  '保存为常用筛选':'Save preset','保存位置、筹码、场景和动作。切换组合时保留页面当前的时间范围。':'Save seats, stacks, spot and action. Your current dates are preserved.','已保存到左侧「常用筛选」':'Preset saved','保存':'Save','取消':'Cancel','知道了':'Got it','自定义筹码深度':'Custom stack','取我方与关键对手开局筹码的较小值。':'Smaller starting stack of the two players. ','按我方开局筹码筛选。':'Our starting stack. ','区间包含下限，不含上限。留空上限表示不封顶。':'Upper bound excluded. Leave blank for no maximum.','上限需要大于下限':'Maximum must exceed minimum','应用区间':'Apply range','自定义面对下注':'Custom bet size','自定义面对加注':'Custom raise size','按对手下注额占下注前底池的百分比筛选。':'Bet as a percentage of the pot before the bet.','按对手加注到的总额筛选，单位为 BB。':'Total raise-to size in BB.','支持两位小数。':'Up to two decimals.','只匹配填写的数值。比如 33% 和 33.33% 分开计算。':'Exact amount only. 33% differs from 33.33%.','自定义区间包含两端。可留空一端，例如只填下限 125。':'Both bounds included. Leave one blank for an open range.','请输入大于零的尺度。':'Enter a positive size.','请填写至少一端，上限需大于零且不能小于下限。':'Enter a valid range with at least one bound.','此时还没有对手，已解除对手相关条件。可撤销。':'No opponent yet. Opponent filters cleared. Undo is available.','区间':'Range','精确值':'Exact','应用筛选':'Apply','下限':'Min','上限':'Max'
 }
 const phrases=Object.keys(copy).sort((a,b)=>b.length-a.length)
+// Match each original fragment once. Translated text (including Japanese and
+// Traditional Chinese) must never become input to subsequent replacements.
+const phrasePattern=new RegExp(phrases.map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|'),'g')
 function en(t){
  if(!english||!/[\u4e00-\u9fff]/.test(t))return t
- for(const k of phrases)if(t.includes(k))t=t.replaceAll(k,copy[k])
- return t
+ return t.replace(phrasePattern,k=>L(k,copy[k]))
 }
 function translate(node){
  if(!english)return
  const it=document.createTreeWalker(node,NodeFilter.SHOW_TEXT)
  while(it.nextNode())if(!it.currentNode.parentElement.closest('[data-k=fav]'))it.currentNode.nodeValue=en(it.currentNode.nodeValue)
- for(const el of node.querySelectorAll('[title],[placeholder],[aria-label]'))for(const attr of ['title','placeholder','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,en(el.getAttribute(attr)))
+ for(const el of node.querySelectorAll('[title],[placeholder],[aria-label]')){
+  if(el.closest('[data-k=fav]'))continue
+  for(const attr of ['title','placeholder','aria-label'])if(el.hasAttribute(attr))el.setAttribute(attr,en(el.getAttribute(attr)))
+ }
 }
 const paths={
 line:'M5 4v15M5 12h7a6 6 0 0 0 6-6M8 4a3 3 0 1 1-6 0 3 3 0 0 1 6 0M8 19a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 5a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -90,7 +94,7 @@ sliders:'M3 6h5m4 0h9M3 18h10m4 0h4M10 4a2 2 0 1 1 0 4 2 2 0 1 1 0-4M15 16a2 2 0
 undo:'M4 4v6h6M4 10a9 9 0 1 1 2 8',right:'M9 6l6 6-6 6',plus:'M5 12h14M12 5v14'}
 const icon=(k,n=17)=>`<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[k]}"/></svg>`
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
-const fmt=(v,d=0)=>v==null?'—':v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})
+const fmt=(v,d=0)=>v==null?'—':v.toLocaleString(numberLocale,{minimumFractionDigits:d,maximumFractionDigits:d})
 const rate=(a,n)=>n?fmt(a/n*100,1)+'%':'—'
 const money=n=>n==null?'—':(n>0?'+':'')+fmt(n,2)
 const color=n=>n>0?'good':n<0?'bad':''
@@ -110,9 +114,9 @@ function chipClear(k,v){
 const chip=(k,v,t,on,disabled=false)=>btn(k,v,t,'chip'+(on?' active':''),disabled,`aria-pressed="${on}" ${on?chipClear(k,v):''}`)
 const opt=(k,items,value)=>`<select aria-label="${k}" data-choice="${k}" ${k==='stack'&&value==='eff'?clearAttrs('effective'):''}>${Object.entries(items).map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
 const multi=!!meta.multi
-const seats=multi?['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST']:['UTG','HJ','CO','BTN','SB','BB']
+const seats=meta.mtt?meta.positions:multi?['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST']:['UTG','HJ','CO','BTN','SB','BB']
 const liveLabels={any:L('不限','Any'),normal:L('无抓盲','No straddle'),straddle:L('有抓盲','Straddled')}
-const formatHint=multi?L('2–9 人桌，可含前注或抓盲。1/2/4 按 2 为 1 BB。抓盲不计开池或自愿入池，BB 可率先加注，ST 翻前最后行动。翻后从 SB、BB、ST 开始，三人桌的 BTN/ST 翻后最后行动。翻后限加注后单挑入池，4BP 含更高次加注。','2–9 players with or without antes and straddles. At 1/2/4, one BB is 2. Posting a straddle is neither an open nor VPIP. BB can open and ST closes preflop. Postflop starts with SB, BB, ST. Three-handed BTN/ST acts last postflop. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.'):L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')
+const formatHint=meta.mtt?L('MTT 按当手大盲折算。前注不算主动入池。','MTT amounts use the big blind for each hand. Antes do not count as voluntary bets.'):multi?L('2–9 人桌，可含前注或抓盲。1/2/4 按 2 为 1 BB。抓盲不计开池或自愿入池，BB 可率先加注，ST 翻前最后行动。翻后从 SB、BB、ST 开始，三人桌的 BTN/ST 翻后最后行动。翻后限加注后单挑入池，4BP 含更高次加注。','2–9 players with or without antes and straddles. At 1/2/4, one BB is 2. Posting a straddle is neither an open nor VPIP. BB can open and ST closes preflop. Postflop starts with SB, BB, ST. Three-handed BTN/ST acts last postflop. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.'):L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')
 const stages=['翻前','翻牌','转牌','河牌']
 const depths=[[0,40],[40,80],[80,120],[120,200],[200,null]]
 const depthName=([l,h])=>h===null?l+'+':(l?l+'–'+h:'< '+h)
@@ -128,7 +132,7 @@ const scenes={
  iso:['面对 Limp','跛入位置',['Fold','Check','Overlimp','Iso Raise'],'前面一人跛入，无人加注。大盲可以过牌，其余位置可以弃牌或跟入。'],
  all:['全部手牌','关键对手',['Fold','Check','Call','Raise'],'首次翻前决策。选择 IP / OOP 仅保留已有明确对手的机会。']
 }
-if(multi){
+if(multi&&!meta.mtt){
  scenes.blind[1]=L('开池位置','Opener seat')
  scenes.blind[3]=L('SB、BB 或抓盲位直接面对 CO、BTN、SB 或 BB 的开池。','SB, BB or the straddler facing a direct CO, BTN, SB or BB open.')
  scenes.iso[3]=L('前面一人跛入，无人加注。无抓盲时 BB 可过牌，有抓盲时 ST 可过牌。','One limper and no raise. The last live blind can check.')
@@ -171,7 +175,7 @@ function valid(k,a,b){
  if(s.liveBlind==='normal'&&(straddler(me)||straddler(opp)))return false
  if((me==='BTN/ST'&&!['SB','BB',undefined].includes(opp))||(opp==='BTN/ST'&&!['SB','BB'].includes(me)))return false
  if(k==='all')return b<0||a>b
- if(k==='open')return b===-1&&!straddler(me)&&(me!=='BB'||(multi&&s.liveBlind!=='normal'))
+ if(k==='open')return b===-1&&!straddler(me)&&(me!=='BB'||(multi&&!meta.mtt&&s.liveBlind!=='normal'))
  if(k==='steal')return ['CO','BTN','SB'].includes(me)&&b===-1
  if(b<0||a===b)return false
  if(k==='vs3')return a<b
@@ -183,7 +187,7 @@ function valid(k,a,b){
  if(/^(xr|vd|stab|vp)\d/.test(k))return order(a)>order(b)
  return true
 }
-const refText=k=>({vs:'开池者',vs3:'3-Bet 者',vs4:'4-Bet 者',sq:'原开池者',vsq:'挤压者',blind:multi?'开池者':'偷盲者',iso:'跛入者',all:'当前关键对手'}[k]||({下注位置:'下注者',加注位置:'加注者'}[scenes[k][1]]||'本手对手'))
+const refText=k=>({vs:'开池者',vs3:'3-Bet 者',vs4:'4-Bet 者',sq:'原开池者',vsq:'挤压者',blind:multi&&!meta.mtt?'开池者':'偷盲者',iso:'跛入者',all:'当前关键对手'}[k]||({下注位置:'下注者',加注位置:'加注者'}[scenes[k][1]]||'本手对手'))
 const sizeMode=k=>['vs','blind','sq'].includes(k)?'open':['vs3','vsq'].includes(k)?'three':k==='vs4'?'four':/^(any|v|x|vd|vp|vl|bet)\d$/.test(k)?'pct':''
 const sizeSets={
  pct:[['< 33%',0,33],['33–50%',33,50],['50–75%',50,75],['75–100%',75,100],['100%+',100,null]],
@@ -219,7 +223,7 @@ preset(0,'3-Bet 后面对 4-Bet','vs4')
 preset(0,'挤压 · Squeeze','sq','Squeeze')
 preset(0,'开池后被挤压','vsq')
 preset(0,'隔离 Limp','iso','Iso Raise')
-if(multi){
+if(multi&&!meta.mtt){
  preset(1,'ST 对 BTN · 防守','blind','','ST','BTN')
  preset(1,'ST 对 BB · 防守','blind','','ST','BB')
  preset(1,'ST 对 UTG · 3-Bet','vs','3-Bet','ST','UTG')
@@ -316,7 +320,7 @@ function filters(){
  const hint=!ref?'尚无明确对手，不判断相对位置':('相对 '+ref+' · 按翻后顺序')+(available.length===1?' · '+available[0]:'')
  const stack=opt('stack',ref?{own:'开局筹码',eff:'有效筹码'}:{own:'开局筹码'},s.effective?'eff':'own')
  return `<div class="filter">
- ${multi?field(L('抓盲','Straddle'),Object.entries(liveLabels).map(([v,t])=>chip('liveBlind',v,t,s.liveBlind===v)).join(''),L('1/2/4 以 2 为 1 BB · ST 为抓盲位','1/2/4 uses a BB of 2 · ST is the live straddle')):''}
+ ${multi&&!meta.mtt?field(L('抓盲','Straddle'),Object.entries(liveLabels).map(([v,t])=>chip('liveBlind',v,t,s.liveBlind===v)).join(''),L('1/2/4 以 2 为 1 BB · ST 为抓盲位','1/2/4 uses a BB of 2 · ST is the live straddle')):''}
  ${field('我方位置',positions('me'),'可多选')}
  ${!ref?'':field(current()[1],positions('opp')+(s.me.length&&s.opp.length?btn('swap','','⇅ 对调','subtle'):''),'可多选')}
  ${field('相对位置',ip,hint)}
@@ -359,7 +363,7 @@ function report(){
  const madeLabels={unknown:'未知',high_card:'高牌',one_pair:'一对',two_pair:'两对',three_of_a_kind:'三条',straight:'顺子',flush:'同花',full_house:'葫芦',four_of_a_kind:'四条',straight_flush:'同花顺'}
  if(!labels[tab])tab='me'
  const bar=Object.entries(labels).map(([id,label])=>btn('tab',id,label,tab===id?'active':'')).join('')
- const mix=n?`<small>${L('全部机会的动作分布','Action mix across all opportunities')}</small>`+Object.entries(g[6]).map(([a,r])=>`<span>${a} <b>${rate(r.n,n)}</b> · ${fmt(r.n)}</span>`).join(''):''
+ const mix=n?`<small>${L('全部机会的动作分布','Action mix across all opportunities')}</small>`+Object.entries(g[6]).map(([a,r])=>`<span>${esc(textLabel(a))} <b>${rate(r.n,n)}</b> · ${fmt(r.n)}</span>`).join(''):''
  let body=''
  if(!n)body=`<p>${L('当前范围内没有匹配的机会。可放宽位置、尺寸或全局筛选。','No matching opportunities. Try wider positions, sizes or global filters.')}</p>`
  else if(tab==='hands'){
@@ -374,7 +378,7 @@ function report(){
  }else{
   const group=g[{me:1,opp:2,ip:3,depth:4,time:5,made:8,hand_detail:9,hand_profile:10,draw_class:11}[tab]]
   const row=(label,r)=>`<tr><td>${label}</td><td>${fmt(r.hits)}</td><td>${fmt(r.n)}</td><td>${rate(r.hits,r.n)}</td><td class="${color(r.net)}">${r.known?money(r.net):'—'}</td><td>${r.known?money(100*r.net/r.known):'—'}</td><td>${r.evKnown?money(100*r.ev/r.evKnown):'—'}</td><td>${r.hits?value(r.pot/r.hits):'—'}</td><td>${rate(r.sdWon,r.sdKnown)}</td></tr>`
-  const rows=Object.entries(group).sort(([a],[b])=>cardOrder(tab,a)-cardOrder(tab,b)).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(cardViews[tab]?(cardLabel(k)||k):tab==='made'&&!english?madeLabels[k]||k:k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
+  const rows=Object.entries(group).sort(([a],[b])=>cardOrder(tab,a)-cardOrder(tab,b)).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(cardViews[tab]?(cardLabel(k)||k):tab==='made'&&Object.hasOwn(madeLabels,k)?L(madeLabels[k],k.replaceAll('_',' ')):k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
   body=`<div class="q-scroll"><table><thead><tr>${[labels[tab],L('命中','Hits'),L('机会','Opps'),L('频率','Freq.'),L('净 BB','Net BB'),'bb/100','EV bb/100',L('行动前 BB','Pot BB'),'W$SD'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody><tfoot>${row(L('合计','Total'),z)}</tfoot></table></div>`
  }
  return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${multi?L('范围内手牌','Hands in scope'):L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards','hand_profile','hand_detail','draw_class'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
@@ -427,7 +431,7 @@ function depthEdit(){
  const [l,h]=s.depth[0]||[80,120]
  modal('自定义筹码深度',`<p>${s.effective?'取我方与关键对手开局筹码的较小值。':'按我方开局筹码筛选。'}区间包含下限，不含上限。留空上限表示不封顶。</p><div class="row"><label>下限 BB<input name="lo" type="number" required min="0" max="100000" step="0.1" value="${l}"></label><label>上限 BB<input name="hi" type="number" min="0" max="100000" step="0.1" value="${h??''}"></label></div><p class="bad" id="warn"></p>`,'应用区间',f=>{
   const a=+f.get('lo'),b=f.get('hi')===''?null:+f.get('hi')
-  if(b!==null&&a>=b){dlg.querySelector('#warn').textContent='上限需要大于下限';return false}
+  if(b!==null&&a>=b){dlg.querySelector('#warn').textContent=en('上限需要大于下限');return false}
   undo=structuredClone(s);s.depth=[[a,b]]
  })
 }
@@ -443,7 +447,7 @@ function sizeEdit(){
   const exact=dlg.dataset.rangeMode==='exact',l=f.get('lo'),h=f.get('hi')
   const a=l===''?0:+l,b=exact?a:h===''?null:+h
   if(exact&&(!a||l==='')||!exact&&l===''&&h===''||b!==null&&(b<a||b<=0)){
-   dlg.querySelector('#warn').textContent=exact?'请输入大于零的尺度。':'请填写至少一端，上限需大于零且不能小于下限。'
+   dlg.querySelector('#warn').textContent=en(exact?'请输入大于零的尺度。':'请填写至少一端，上限需大于零且不能小于下限。')
    return false
   }
   undo=structuredClone(s);s.size={unit,lo:a,hi:b,inclusive:true};if(/^any/.test(s.spot)&&['Check','Bet'].includes(s.action))s.action=''
@@ -454,10 +458,10 @@ function setRangeMode(v){
  dlg.dataset.rangeMode=v
  const exact=v==='exact'
  dlg.querySelectorAll('[data-k=rangeMode]').forEach(b=>b.classList.toggle('active',b.dataset.v===v))
- dlg.querySelector('#lowTitle').textContent=exact?'精确值':'下限'
+ dlg.querySelector('#lowTitle').textContent=en(exact?'精确值':'下限')
  dlg.querySelector('#highBox').hidden=exact
  dlg.querySelector('[name=hi]').disabled=exact
- dlg.querySelector('#rangeHint').textContent=exact?'只匹配填写的数值。比如 33% 和 33.33% 分开计算。':'自定义区间包含两端。可留空一端，例如只填下限 125。'
+ dlg.querySelector('#rangeHint').textContent=en(exact?'只匹配填写的数值。比如 33% 和 33.33% 分开计算。':'自定义区间包含两端。可留空一端，例如只填下限 125。')
  dlg.querySelector('#warn').textContent=''
  dlg.querySelector('[name=lo]').focus()
 }
@@ -544,7 +548,7 @@ root.onclick=e=>{
  if(k==='more'){page+=Number(v);draw();if(!data&&!pending&&!timer)run();return}
  if(k==='run'){if(meta.hands&&!pending)run();return}
  if(k==='cancel'){cancel();update();return}
- action(k,v,b.dataset.index);translate(dlg)
+ action(k,v,b.dataset.index)
 }
 panel.onchange=e=>{if(e.target.dataset.choice==='stack')action('stack',e.target.value)}
 dlg.onkeydown=e=>e.stopPropagation()

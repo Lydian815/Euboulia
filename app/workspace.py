@@ -132,14 +132,18 @@ class Workspace:
     def path(self,key):
         if not isinstance(key,str) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}',key):raise ValueError('牌库编号无效。')
         return self.root/(key+'.db')
-    def setup(self,key,create=False,multi=False):
+    def setup(self,key,create=False,multi=False,mtt=False):
         p=self.path(key)
         if not create and not p.is_file():raise ValueError('本地牌库文件缺失。请从备份恢复该文件。')
         if key in self.initialized:return
         exists=p.exists()
         if exists:check_existing(p)
         with closing(store.connect(p)) as db:
-            if not exists and multi:
+            if not exists and mtt:
+                import mtt_import
+                mtt_import.initialize(db)
+                db.multi=db.mtt=True
+            elif not exists and multi:
                 import multi_store
                 multi_store.initialize(db)
             elif not exists:
@@ -152,7 +156,8 @@ class Workspace:
                 import multi_store
                 multi_store.upgrade(db)
             store.recover(db)
-            if db.multi and key in self.data['libraries']:self.data['libraries'][key]['multi']=True
+            if key in self.data['libraries']:
+                self.data['libraries'][key].update(multi=db.multi,mtt=db.mtt)
         self.initialized.add(key)
     def save(self):
         temp=self.catalog.with_suffix('.tmp')
@@ -298,9 +303,10 @@ class Workspace:
                 db.execute('BEGIN');identity.bind_views(db)
                 rec=self.snapshot(key,db)
                 rec['multi']=db.multi
+                rec['mtt']=db.mtt
                 if db.multi:
                     import multi_store
-                    rec['positions']=list(multi_store.POSITIONS)
+                    rec['positions']=[x for x in multi_store.POSITIONS if not db.mtt or x not in ('ST','BTN/ST')]
                     rec['straddled']=db.execute('SELECT count(*) FROM hands WHERE straddle>0').fetchone()[0]
                 if db.scans and db.native_rows and rec['hands']:
                     import quick_index
@@ -322,7 +328,7 @@ class Workspace:
                         with closing(store.connect(self.path(k).as_uri()+'?mode=ro',uri=True)) as other:
                             count=maintenance.count(other)
                     except (ValueError,OSError,sqlite3.Error):pass
-                libraries.append(dict(id=k,name=item['name'],multi=item.get('multi',False),active=k==key,hands=count,bytes=self.library_size(k)))
+                libraries.append(dict(id=k,name=item['name'],multi=item.get('multi',False),mtt=item.get('mtt',False),active=k==key,hands=count,bytes=self.library_size(k)))
             rec['trash']=[dict(id=k,name=t['item']['name'],hands=t['hands'],bytes=self.library_size(k),
                 at=t['at'],ticket=t['ticket']) for k,t in reversed(self.data.get('trash',{}).items())]
             item=self.data['libraries'][key]
@@ -349,6 +355,9 @@ class Workspace:
         source=identity.title(body.get('source','GG'))
         limit=body.get('limit')
         if limit is not None and (type(limit)!=int or not 1<=limit<=9007199254740991):raise ValueError('手数上限需为正整数。')
+        if self.data['libraries'][self.current].get('mtt'):
+            import mtt_import
+            return mtt_import.preview(path,limit,self.home)
         if self.data['libraries'][self.current].get('multi'):
             import multi_store
             if body.get('native'):raise ValueError('WPK / PokerStars · TXT / ZIP')
@@ -414,6 +423,9 @@ class Workspace:
             try:
                 with closing(store.connect(self.path(key))) as db:
                     if prepare_only:batch=dict(id=None,added=0,message='',status='done')
+                    elif db.mtt:
+                        import mtt_import
+                        batch=mtt_import.write(db,path,limit,progress,self.halt.is_set)
                     elif db.multi:
                         import multi_store
                         batch=multi_store.write(db,path,limit,progress,self.halt.is_set,body.get('format','all'))
@@ -506,7 +518,7 @@ class Workspace:
             epoch=self.epoch
         try:
             reply=self.handle(op,body,event)
-            if op in ('profit-table','basic-stats','quick','lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
+            if op in ('profit-table','basic-stats','quick','lines','mtt-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
                 with self.gate:
                     if self.epoch!=epoch:raise Stale('读取期间牌库或名单已变更，请重新打开当前版本。')
                 if event.is_set():raise InterruptedError()
@@ -544,7 +556,7 @@ class Workspace:
                     self.check(key,db,b)
                     if op=='cash-repair':
                         import cash_repair
-                        if not db.multi or type(b.get('dryRun')) is not bool:
+                        if db.mtt or not db.multi or type(b.get('dryRun')) is not bool:
                             raise ValueError('Select a WPK / PokerStars library and repair mode')
                         if b.get('library',key)!=key or not b.get('generation'):
                             raise Stale('请重新打开牌库。')
@@ -565,10 +577,11 @@ class Workspace:
                         name=identity.title(b.get('name'))
                         if any(lib['name']==name for lib in self.data['libraries'].values()):raise ValueError('此牌库名称已存在。')
                         other=uuid.uuid4().hex
-                        multi=b.get('multi') is True
-                        self.setup(other,create=True,multi=multi)
+                        mtt=b.get('mtt') is True
+                        multi=mtt or b.get('multi') is True
+                        self.setup(other,create=True,multi=multi,mtt=mtt)
                         def create():
-                            self.data['libraries'][other]=dict(name=name,multi=multi);self.data['active']=other
+                            self.data['libraries'][other]=dict(name=name,multi=multi,mtt=mtt);self.data['active']=other
                         self.mutate(create);self.epoch+=1
                         return self.meta()
                     if op=='library-switch':
@@ -654,6 +667,10 @@ class Workspace:
                 s=identity.scope_for(db,raw,request.get('roles') or {})
                 return self.lines.run(db,revision(db,key),raw,s,request,event.is_set)
             s=identity.scope_for(db,raw)
+            if op=='mtt-stats':
+                if not db.mtt:raise ValueError('Select a GG MTT library.')
+                import mtt_stats
+                return mtt_stats.calculate(db,s)
             if op=='basic-stats' and not db.multi:
                 import basic_stats
                 return basic_stats.calculate(db,s,b.get('batch',0),b.get('tableType',''))
@@ -695,6 +712,10 @@ class Workspace:
             if op=='positions':return results.positions(db,s)
             if op=='hands':return results.hands(db,s,b)
             if op=='hand':
-                return results.hand(db,s,b)
+                detail=results.hand(db,s,b)
+                if db.mtt:
+                    row=db.execute('SELECT tournament,title,level,sb,bb,ante FROM mtt_hands WHERE hid=?',(int(b['id']),)).fetchone()
+                    if row:detail['mtt']=dict(row)
+                return detail
             if op=='export':return results.export_csv(db,s,b).encode('utf-8-sig')
             raise ValueError('没有此操作。')

@@ -1,4 +1,4 @@
-import {english} from './i18n.js'
+import {english,local as L} from './i18n.js'
 import {S,btn,esc,fmt,money,tone,options,dialog,close,top} from './app.js'
 import {bigCards} from './replay.js'
 import {cardLabel,cardViews,cardOrder} from './line_cards.js'
@@ -6,7 +6,6 @@ import {openSizing,sizeText,trimSizes,validateSizes} from './line_sizes.js'
 import {auditLine,betSize} from './line_audit.js'
 import {metrics,pivot} from './line_pivot.js'
 
-const L=(zh,en)=>english?en:zh
 const lineSeats=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB']
 const seatOptions=()=>S.meta.multi?S.meta.positions:lineSeats
 const streets={preflop:L('翻前','Preflop'),flop:L('翻牌','Flop'),turn:L('转牌','Turn'),river:L('河牌','River')}
@@ -31,7 +30,7 @@ function label(k){
  if(k.includes('.'))return k.split('.').map(v=>streets[v]||verbs[v]||v).join(' · ')
  if(k==='end')return L('行动结束','End of action')
  if(['ip','oop'].includes(k)&&english)return k.toUpperCase()
- return english?k.replaceAll('_',' '):labels[k]||k
+ return Object.hasOwn(labels,k)?L(labels[k],k.replaceAll('_',' ')):k
 }
 const rate=(a,b)=>b?fmt(a/b*100,2)+'%':'—'
 const button=(op,text,v='',cls='btn',off=false,title='')=>`<button type="button" data-line="${op}" data-val="${esc(v)}" class="${cls}" ${off?'disabled':''} ${title?'title="'+esc(title)+'" aria-label="'+esc(title)+'"':''}>${text}</button>`

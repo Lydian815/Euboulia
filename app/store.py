@@ -28,7 +28,7 @@ class Connection(sqlite3.Connection):
         cache=getattr(self,'ev_cache',None)
         if cache is not None:cache.close()
         super().close()
-    scans=native_rows=multi=False
+    scans=native_rows=multi=mtt=False
     v2=False
     speed=False
     reader='legacy'
@@ -43,6 +43,7 @@ def connect(path,*,uri=False):
         frames.bind(db)
     elif db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hand_facts'").fetchone():
         db.multi=True
+        db.mtt=bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mtt_hands'").fetchone())
     return db
 
 def init(db):

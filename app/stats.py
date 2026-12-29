@@ -108,6 +108,12 @@ def _list(db,body,reader=None):
         SELECT p.id,p.name,p.source,p.kind,a.hands,a.vhits,a.vopp,a.phits,a.popp,a.known,a.net,a.first,a.last
         FROM agg a JOIN players p ON p.id=a.pid WHERE """+' AND '.join(directory)
     params=date_args+directory_args
+    if getattr(db,'mtt',False) and body.get('scope'):
+        import identity_bridge,results
+        scope=identity_bridge.scope_for(db,body['scope'])
+        selection,bindings=results.selection(scope)
+        sql=selection+', '+sql.removeprefix('WITH ').replace('FROM seats s NOT INDEXED','FROM chosen s')
+        params=bindings+params
     if getattr(db,'v2',False) and not getattr(db,'aliases_active',False):
         # A co-routine evaluates the columns while the frame is hot. Grouping
         # pointers by player first would randomly re-inflate thousands of frames.

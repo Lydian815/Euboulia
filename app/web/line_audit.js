@@ -1,8 +1,7 @@
-import {english} from './i18n.js'
+import {local as L} from './i18n.js'
 import {dialog,esc,fmt,who,detail,period} from './app.js'
 import {sizeText} from './line_sizes.js'
 
-const L=(zh,en)=>english?en:zh
 const bare=({street,actor,action})=>({street,actor,action})
 export const betSize=x=>x.action==='bet'&&x.pot>0?fmt(100*x.paid/x.pot,2)+'%':''
 const count=(hits,opps)=>fmt(hits)+' / '+fmt(opps)

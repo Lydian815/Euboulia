@@ -78,6 +78,12 @@ def _decisions(hid, hand, seats, events=None, *, drop=None):
             minimum = bb
             seen.clear()
             checked.clear()
+        if act == 'fold' and i in jammed:
+            # GG MTT automatically folds some disconnected seats after
+            # a forced all-in. No decision or opponent remains here.
+            live.discard(i)
+            jammed.discard(i)
+            continue
         if act in VERB:
             first_time = i not in seen
             mask = ANY if first_time else 0
@@ -159,7 +165,7 @@ def _decisions(hid, hand, seats, events=None, *, drop=None):
                     last,calls = i,0
             seen[i] = high
         elif act in ('sb','bb','straddle'):
-            high = max(high,total)
+            high = max(high,total,bb if act=='bb' else 0)
             minimum = max(minimum,total)
             active_blind = i
         elif act=='ante':
@@ -179,8 +185,8 @@ def _rows(db, scope, q, args):
     # Apply graph ordinals to the shared hand scope, before seat or spot
     # filters. The rival is the actor of the relevant bet, not any seat.
     sql,params = results.selection(scope)
-    if any(scope.get(k) for k in ('fromTs','toTs','source','currency','heroOnly','positions','lo','hi','potType')) or any(
-            scope.get(k) is not None for k in ('showdown','subjectIds','opponentIds','bb','straddle','minStack','maxStack','dealtMin','dealtMax')):
+    if any(scope.get(k) for k in ('fromTs','toTs','tournament','level','source','currency','heroOnly','positions','lo','hi','potType')) or any(
+            scope.get(k) is not None for k in ('showdown','subjectIds','opponentIds','mttSB','mttAnte','bb','straddle','minStack','maxStack','dealtMin','dealtMax')):
         scanned = db.execute(sql+'SELECT count(DISTINCT hid) FROM chosen',params).fetchone()[0]
     else:
         scanned = db.execute('SELECT count(*) FROM hands').fetchone()[0]

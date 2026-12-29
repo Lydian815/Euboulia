@@ -1,9 +1,8 @@
-import {tr,english,libraryLabel} from './i18n.js'
+import {tr,english,libraryLabel,local as ixText,translate} from './i18n.js'
 import {S,$,btn,esc,fmt,pct,note,dialog,api,top,close,toast} from './app.js'
 import {openWpk} from './wpk.js'
 let timer,job,watchSeq=0,repairPending=false,importChanged=false
 const states={running:tr("进行中"),done:tr("完成"),failed:tr("失败"),cancelled:tr("已取消"),idle:tr("空闲")}
-const ixText=(zh,en)=>english?en:zh
 const indexSize=x=>x>=1e9?fmt(x/1e9,2)+' GB':x>=1e6?fmt(x/1e6,2)+' MB':fmt(x/1024,1)+' KB'
 function quickStatus(m){
  const x=m.quickIndex
@@ -164,7 +163,7 @@ const diskSize=n=>n==null?tr("大小未知"):n>=1073741824?fmt(n/1073741824,2)+'
 function libraryRow(l,deleted=false){
  const open=deleted?btn('lib-restore',tr("恢复"),l.id):l.active?`<span class="lib-active">${tr("当前")}</span>`:btn('switch',tr("打开"),l.id)
  const remove=btn(deleted?'lib-purge':'lib-trash',deleted?tr("永久删除"):tr("删除"),l.id,'btn lib-remove',l.hands==null?`disabled title="${tr("无法读取此库，请先检查文件")}"`:'')
- return `<div class="lib-row"><div class="lib-description"><b>${esc(libraryLabel(l.name))}</b><small>${l.multi?"WPK / Stars · ":""}${fmt(l.hands)} ${tr("手 ·")} ${diskSize(l.bytes)}${deleted?' · '+esc(l.at.slice(0,10)):''}</small></div>${open}${remove}</div>`
+ return `<div class="lib-row"><div class="lib-description"><b>${esc(libraryLabel(l.name))}</b><small>${l.mtt?"GG MTT · ":l.multi?"WPK / Stars · ":""}${fmt(l.hands)} ${tr("手 ·")} ${diskSize(l.bytes)}${deleted?' · '+esc(l.at.slice(0,10)):''}</small></div>${open}${remove}</div>`
 }
 function confirmLibrary(id,purge){
  const m=S.meta,l=(purge?m.trash:m.libraries).find(x=>x.id===id)
@@ -172,7 +171,7 @@ function confirmLibrary(id,purge){
  const after=l.active?(next?tr("将切换至「")+esc(libraryLabel(next.name))+(english?'”. ':'」。'):tr("将自动新建一个空牌库。")):''
  const heading=purge?tr("永久删除牌库？"):tr("删除牌库？")
  const text=purge?tr("手牌、玩家组、收藏和已保存的筛选都会从本机删除，无法撤销。"):tr("牌库将移入「最近删除」，可随时恢复。")+after+tr("永久删除后才会释放磁盘空间。")
- const p=dialog(heading,`<div class="fields"><div class="lib-description"><h3>${esc(l.name)}</h3><small>${l.multi?"WPK / Stars · ":""}${fmt(l.hands)} ${tr("手 ·")} ${diskSize(l.bytes)}</small></div><p>${text}</p>${note(tr("保留原始 TXT、ZIP、CSV。"))}${purge?`<label>${tr("输入完整牌库名称以确认")}<input id="lib-confirm" autocomplete="off" spellcheck="false"></label>`:''}</div>`,btn('close',tr("取消"))+btn('lib-submit',purge?tr("永久删除"):tr("移入最近删除"),id,'btn lib-danger',purge?'disabled':''))
+ const p=dialog(heading,`<div class="fields"><div class="lib-description"><h3>${esc(l.name)}</h3><small>${l.mtt?"GG MTT · ":l.multi?"WPK / Stars · ":""}${fmt(l.hands)} ${tr("手 ·")} ${diskSize(l.bytes)}</small></div><p>${text}</p>${note(tr("保留原始 TXT、ZIP、CSV。"))}${purge?`<label>${tr("输入完整牌库名称以确认")}<input id="lib-confirm" autocomplete="off" spellcheck="false"></label>`:''}</div>`,btn('close',tr("取消"))+btn('lib-submit',purge?tr("永久删除"):tr("移入最近删除"),id,'btn lib-danger',purge?'disabled':''))
  p.removal={l,purge}
  if(purge)$('#lib-confirm',p).oninput=e=>{$('[data-act=lib-submit]',p).disabled=e.target.value!==l.name}
 }
@@ -193,8 +192,11 @@ export function library(){
  <div class="row"><h3>${tr("我的牌库 ·")} ${m.libraries.length}</h3><span class="spacer"></span>${btn('info',tr("身份覆盖"))}</div>
  <div class="lib-list">${m.libraries.map(l=>libraryRow(l)).join('')}</div>
  ${m.trash?.length?`<details id="recent-libraries"><summary>${tr("最近删除 ·")} ${m.trash.length}　${diskSize(m.trash.reduce((n,l)=>n+(l.bytes||0),0))}</summary><small>${tr("仍占用磁盘空间，可恢复或永久删除。")}</small>${m.trash.map(l=>libraryRow(l,true)).join('')}</details>`:''}
- <div class="row"><input id="lib-name" placeholder="${tr("新牌库名称")}" maxlength="64">${btn('new',tr("新建空库"))}${btn('cash-new',ixText('新建 WPK / PokerStars 库','New WPK / PokerStars library'),'','btn lit')}</div>
- ${m.multi?` <hr><h3>WPK · PokerStars</h3>
+ <div class="row"><input id="lib-name" placeholder="${tr("新牌库名称")}" maxlength="64">${btn('new',ixText('新建 GG 现金桌库','New GG cash library'))}${btn('mtt-new',ixText('新建 GG 锦标赛库','New GG MTT library'),'','btn lit')}${btn('cash-new',ixText('新建 WPK / PokerStars 库','New WPK / PokerStars library'),'','btn lit')}</div>
+ ${m.mtt?` <hr><h3>GG · MTT</h3>
+ <p>${ixText('选择 GG 锦标赛 TXT、ZIP 或文件夹。每手按当时大盲折算，前注计入底池。','Choose GG tournament TXT files, ZIPs or a folder. Each hand uses its own blind level. Antes count toward the pot.')}</p>
+ <small>${ixText('本库只统计比赛筹码，无法从手牌推算奖金、赏金或投资回报率。','Tournament chips only. Hand histories cannot determine payouts, bounties or ROI.')}</small>
+ <div class="row"><label>${tr('最多读取手数')}<input type="number" min="1" id="limit" placeholder="${tr('不限')}"></label></div>`:m.multi?` <hr><h3>WPK · PokerStars</h3>
  <p>${ixText('选择 TXT、ZIP 或文件夹，可混合读取 PKNG、PMS 和 PokerStars。按平台和牌号去重，保留原始币种，合计统一用 BB。','Choose TXT, ZIP or a folder. PKNG, PMS and PokerStars can share this library. Duplicates are checked by room and hand ID. Totals use BB.')}</p>
  <small>${ixText('1/2/4 桌按 2 元为 1 BB，抓盲 ST 为 2 BB，不算主动入池。多视角牌谱请在盈利概览指定 Hero。','At 1/2/4, BB = 2 and ST = 2 BB. Posting a straddle never counts as VPIP. Set Hero in Overview for shared histories.')}</small>
  <div class="row"><label>${ixText('牌谱格式','Format')}<select id="cash-format"><option value="all">${ixText('自动识别全部','Auto · all rooms')}</option><option value="PKNG">WPK · PKNG</option><option value="PMS">PMS</option><option value="PokerStars">PokerStars · Zoom / Cash</option></select></label><label>${tr("最多读取手数")}<input type="number" min="1" id="limit" placeholder="${tr("不限")}"></label></div>
@@ -215,17 +217,18 @@ export async function taskAction(a,v,b){
  const val=k=>$('#'+k,top())?.value.trim().replace(/^"|"$/g,'')
  switch(a){
  case 'library':return library()
- case 'cash-new':{
+ case 'mtt-new':case 'cash-new':{
+  const mtt=a==='mtt-new',base=mtt?'GG · MTT':'WPK · PokerStars'
   let name=val('lib-name')
   if(!name){
-   name='WPK · PokerStars'
-   for(let i=2;S.meta.libraries.some(l=>l.name===name);i++)name='WPK · PokerStars '+i
+   name=base
+   for(let i=2;S.meta.libraries.some(l=>l.name===name);i++)name=base+' '+i
   }
   b.disabled=true
   try{
-   await api('library-new',{name,multi:true})
-   sessionStorage.setItem('lib-notice','cash')
-   location.hash='/overview'
+   await api('library-new',{name,multi:true,mtt})
+   sessionStorage.setItem('lib-notice',mtt?'mtt':'cash')
+   location.hash=mtt?'/mtt':'/overview'
    location.reload()
   }finally{b.disabled=false}
   return
@@ -262,7 +265,7 @@ export async function taskAction(a,v,b){
  }finally{b.disabled=false}return}
  case 'start-job':{
  const panel=top(),multi=S.meta.multi
- const path=val('file-path'),source=multi?val('cash-format'):val('source-name')
+ const path=val('file-path'),source=S.meta.mtt?'GG MTT':multi?val('cash-format'):val('source-name')
  if(!path||!source)return toast(tr("请填写文件或文件夹路径和来源"))
  const field=$('#limit',panel),raw=field.value.trim()
  const limit=raw===''?undefined:Number(raw)
@@ -277,7 +280,7 @@ export async function taskAction(a,v,b){
  if(top()!==panel)return
  const size=n=>fmt(n/1048576,2)+' MB'
  const p=dialog(tr("导入前检查"),`<div class="fields"><h3>${tr("导入至")} ${esc(libraryLabel(S.meta.name))}</h3><p>${esc(path)}</p><small>${tr("来源")} ${esc(source)} · ${limit?`${tr("最多")} `+fmt(limit)+` ${tr("手")}`:tr("读取全部")}</small>
- ${check.sample?`<div class="notice"><b>${ixText('试读','Sample')} · ${fmt(check.sample.selected)}</b><br>PKNG ${fmt(check.sample.wpk)}　PMS ${fmt(check.sample.pms)}　PokerStars ${fmt(check.sample.stars)} · ${ixText('通过','Valid')} ${fmt(check.sample.valid)}<br><small>${ixText('仅试读开头。文件夹与压缩包的空间估算可能偏低，写入时会检查磁盘。','Sample only. Folder and archive sizes may be underestimated. Space is monitored during import.')}</small></div>`:''}
+ ${check.sample?`<div class="notice"><b>${ixText('试读','Sample')} · ${fmt(check.sample.selected)}</b><br>${S.meta.mtt?'GG MTT '+fmt(check.sample.mtt):`PKNG ${fmt(check.sample.wpk)}　PMS ${fmt(check.sample.pms)}　PokerStars ${fmt(check.sample.stars)}`} · ${ixText('通过','Valid')} ${fmt(check.sample.valid)}<br><small>${ixText('仅试读开头。文件夹与压缩包的空间估算可能偏低，写入时会检查磁盘。','Sample only. Folder and archive sizes may be underestimated. Space is monitored during import.')}</small></div>`:''}
  ${check.archiveCount>0?`<div class="notice"><b>${ixText('ZIP（含嵌套）','ZIPs including nested archives')} ${fmt(check.archiveCount)}</b> · ${ixText('最大层数','Max depth')} ${fmt(check.archiveDepth)}<br>${ixText('手牌文件','Hand history files')} ${fmt(check.handFiles)} · ${ixText('展开后','Expanded')} ${size(check.expandedBytes)}</div>`:
  check.directory?`<small>${tr("共")} ${fmt(check.handFiles)} ${tr("个手牌文件")}</small>`:''}
  ${note(`${tr("源文件")} ${size(check.sizeBytes)}<br>${tr("预计临时及新增占用")} ${size(check.estimatedBytes)}<br>${tr("可用空间")} ${size(check.freeBytes)}`)}
@@ -355,7 +358,7 @@ function cashMessage(s){
  const labels={Matched:'其他视角补齐',Recovered:'恢复入库',Skipped:'格式未选或未识别',Conflicts:'冲突',Unreadable:'无法解码',ZeroFilled:'全零文件',RAR:'RAR 需解压',Added:'新增',Duplicates:'重复',Issues:'异常'}
  return s.split(' · ').filter(part=>!part.endsWith(' 0')||part.startsWith('Recovered ')).map(part=>{
   const [key,n]=part.split(' ')
-  return (english?(key==='RAR'?'Extract RAR separately':key==='ZeroFilled'?'Zero-filled files':cashReason(key)):labels[key]||cashReason(key))+' '+n
+  return (english?(key==='RAR'?translate('Extract RAR separately'):key==='ZeroFilled'?translate('Zero-filled files'):cashReason(key)):labels[key]||cashReason(key))+' '+n
  }).join(' · ')
 }
 function reopenIssues(){

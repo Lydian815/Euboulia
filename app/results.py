@@ -421,9 +421,19 @@ def export_csv(db,scope,body=None):
     if body and body.get('english'):
         from messages import message
         columns=[message(c) for c in columns]
+    if getattr(db,'mtt',False):
+        columns[10:12]=['Big blind (chips)','Pot (chips)'] if body and body.get('english') else ['大盲（筹码）','底池（筹码）']
+        columns.extend(['Tournament ID','Tournament','Level','Small blind','Ante','Net chips','Chip EV'] if body and body.get('english')
+                       else ['赛事编号','赛事名称','盲注级别','小盲','前注','净筹码','筹码 EV'])
     writer.writerow(columns)
     def safe(v):
         return "'"+v if isinstance(v,str) and v.lstrip().startswith(('=','@','+','-')) else v
-    for row in db.execute(sql+'SELECT '+fields(scope)+joined+order,args):
-        writer.writerow([safe(row[k]) for k in ('source','site_id','date','seat','player','position','cards','board','net','showdown','bb','pot','starred','ev')])
+    keys=('source','site_id','date','seat','player','position','cards','board','net','showdown','bb','pot','starred','ev')
+    extra=''
+    if getattr(db,'mtt',False):
+        extra=',m.tournament,m.title,m.level,m.sb,m.ante,s.net AS chipNet,s.ev AS chipEV'
+        joined=joined.replace(' FROM chosen s ',' FROM chosen s JOIN mtt_hands m ON m.hid=s.hid ')
+        keys+=('tournament','title','level','sb','ante','chipNet','chipEV')
+    for row in db.execute(sql+'SELECT '+fields(scope)+extra+joined+order,args):
+        writer.writerow([safe(row[k]) for k in keys])
     return out.getvalue()

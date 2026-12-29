@@ -1,8 +1,7 @@
-import {english,tr} from './i18n.js'
+import {tr,local as L} from './i18n.js'
 import {$,api,btn,dialog,esc,fmt,pager,toast} from './app.js'
 import {currencySymbol,mountReplay} from './replay.js'
 
-const L=(zh,en)=>english?en:zh
 const amount=(x,currency)=>x==null?'—':currencySymbol(currency)+fmt(x,2)
 const time=r=>r.ts?esc(r.ts)+' '+(r.zone?esc(r.zone):L('时区未标明','No time zone')):''
 const candidates=r=>(r.wpk||0)+(r.pms||0)+(r.stars||0)
@@ -24,7 +23,7 @@ const reasonNames={
  unsupported_pms:'不支持的 PMS 格式',missing_rake:'缺少抽水记录',unknown_fee:'未知费用',summary_board:'摘要公共牌不符',
  oversize_hand:'单手记录过大',tournament:'暂不支持锦标赛',invalid_record:'牌谱无效'
 }
-const reason=code=>esc(english?String(code).replaceAll('_',' '):Object.hasOwn(reasonNames,code)?reasonNames[code]:code)
+const reason=code=>esc(Object.hasOwn(reasonNames,code)?L(reasonNames[code],String(code).replaceAll('_',' ')):code)
 const handNumber=site=>site?'#'+esc(String(site).replace(/^#/,'')):'—'
 
 function report(r,preview){

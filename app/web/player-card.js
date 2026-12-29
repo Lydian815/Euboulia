@@ -1,4 +1,4 @@
-import {tr,brand,english} from './i18n.js'
+import {tr,brand,english,local as L,translate,numberLocale} from './i18n.js'
 import {api,dialog,close,esc,who,apply} from './app.js'
 const settings={samples:true,light:false}
 export function playerCard(scope,name=who(scope),onCurve=null){
@@ -20,7 +20,6 @@ export function mountStats(host,scope,lifetime,modal=null){
  const root=host.attachShadow({mode:'open'})
  root.innerHTML='<link rel="stylesheet" href="/player-card.css"><main></main><div id="tooltip" hidden role="tooltip"></div>'
  const el=root.querySelector('main'),tip=root.querySelector('#tooltip')
- const L=(zh,en)=>english?en:zh
  const initialScope=scope
  let data,request,tables=[],chosenTable
  lifetime.addEventListener('abort',()=>request?.abort(),{once:true})
@@ -114,7 +113,7 @@ export function mountStats(host,scope,lifetime,modal=null){
   fraise:['Bet / Fold',tr("本街自己先下注，面对第一次加注时弃牌。")]
  }
  const pots={any:'SRP + 3BP',srp:'SRP', '3bp':'3Bet Pot'}
- const fmt=n=>n.toLocaleString('en-US'),compact=n=>n<1000?n:n<100000?(n/1000).toFixed(1)+'k':Math.round(n/1000)+'k'
+ const fmt=n=>n.toLocaleString(numberLocale),compact=n=>n<1000?n:n<100000?(n/1000).toFixed(1)+'k':Math.round(n/1000)+'k'
  const state={batch:0,pot:'any',tab:'post',samples:settings.samples,tableType:'',expanded:false}
  let active=null,pin=null,stats={},info=[]
  function seg(name,items){
@@ -154,7 +153,7 @@ export function mountStats(host,scope,lifetime,modal=null){
   return loadBatch(state.batch)
  }
  // The declared capacity and number actually dealt in are independent.
- const handsText=n=>fmt(n)+' '+(english&&n===1?'hand':tr('手'))
+ const handsText=n=>fmt(n)+' '+(english&&n===1?translate('hand'):tr('手'))
  const dealtText=n=>n==null?L('发牌人数未知','Players dealt unknown'):fmt(n)+L(' 人发牌',' dealt in')
  const capacity=t=>t.maxSeats?fmt(t.maxSeats)+'-MAX':L('桌上限未知','Capacity unknown')
  function tableSummary(){
@@ -165,7 +164,7 @@ export function mountStats(host,scope,lifetime,modal=null){
   return tr("玩家统计")
  }
  function forced(t){
-  const chips=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:6})+' BB'
+  const chips=n=>Number(n).toLocaleString(numberLocale,{maximumFractionDigits:6})+' BB'
   const ante=t.anteKind==='none'||(!t.anteKind&&t.ante===0)?L('无前注','No ante'):
    t.anteKind==='mixed'?(t.maxAnte?L('不等前注，最高 ','Mixed antes up to ')+chips(t.maxAnte):L('非统一前注','Mixed antes')):
    t.anteKind==='unknown'||t.ante==null?L('前注未知','Ante unknown'):
@@ -174,7 +173,7 @@ export function mountStats(host,scope,lifetime,modal=null){
   return ante+' · '+st
  }
  function stakes(t){
-  const price=n=>Number(n).toLocaleString('en-US',{maximumFractionDigits:6})
+  const price=n=>Number(n).toLocaleString(numberLocale,{maximumFractionDigits:6})
   const levels=t.sb!=null&&t.bb!=null?[t.sb,t.bb]:[]
   if(levels.length&&t.straddle>0)levels.push(t.straddle*t.bb)
   const currency=({CNY:'¥',USD:'$',EUR:'€',GBP:'£','$':'$'})[t.currency]||(t.currency?t.currency+' ':'')
@@ -232,12 +231,12 @@ export function mountStats(host,scope,lifetime,modal=null){
   return table('pre',tr("指标 %"),pos.map(esc),pc,['vpip','pfr','rfi','cold','three','sqz','f3','c3','four','f4'].map(k=>row(labels[k][0],pos.map((p,i)=>metric(k+(i?'.'+p:''),labels[k][0]+' · '+p,labels[k][1],'num',pc[i])),k==='f3'||k==='rfi')).join(''))
  }
  function blinds(){
-  const action=['Fold','Call','3Bet'],colors=['red','blue','green']
+  const action=[translate('Fold'),translate('Call'),'3Bet'],colors=['red','blue','green']
   const pairs=data.blindPairs??['SB.CO','SB.BTN','BB.CO','BB.BTN','BB.SB',...(data.straddled?['ST.CO','ST.BTN','ST.SB','ST.BB']:[])]
   const steal=data.stealPositions??['CO','BTN','SB'].filter(p=>positions().includes(p))
   const desc=(k,i)=>{
    const detail=k==='raise'?L('只统计仍有加注权的机会，分母可能小于弃牌和跟注。','Requires legal raising rights. The denominator can be smaller than for folds and calls.'):''
-   return L('直接面对开池且中间无人跟注或再加注时，选择'+['弃牌','跟注','再加注'][i]+'的比例。',action[i]+' against a direct open with no intervening call or re-raise. ')+detail
+   return (english?action[i]+translate(' against a direct open with no intervening call or re-raise. '):'直接面对开池且中间无人跟注或再加注时，选择'+['弃牌','跟注','再加注'][i]+'的比例。')+detail
   }
   const defense=pairs.length?table('blind',tr("防守方"),action,colors,pairs.map((p,index)=>{
    const [defender,opener]=p.split('.')
@@ -278,8 +277,8 @@ export function mountStats(host,scope,lifetime,modal=null){
   el.className=state.samples?'':'noSamples'
   const rate=d.known?d.profit*100/d.known:null
   const straddled=d.straddled??tables.reduce((n,t)=>n+(t.straddle>0&&(!state.tableType||state.tableType===t.id)?t.n:0),0)
-  el.innerHTML=`<header>${modal?'<div class="brand"><img src="/emblem.svg" alt=""></div>':''}<div class="who"><h1 title="${esc(name)}">${esc(name)}</h1><small>${esc(tableSummary())} · ${fmt(d.players)} ${english&&d.players===1?'player hand':tr('玩家手')}</small></div>
-  <div class="meta"><span><b>${fmt(d.n)}</b> ${english&&d.n===1?'hand':tr('手')}</span><span><b style="color:var(--${rate<0?'red':'green'})">${rate==null?"—":rate.toFixed(2)}</b> bb/100</span><span class="date">${esc(d.first)}　–　${esc(d.last)}</span></div>
+  el.innerHTML=`<header>${modal?'<div class="brand"><img src="/emblem.svg" alt=""></div>':''}<div class="who"><h1 title="${esc(name)}">${esc(name)}</h1><small>${esc(tableSummary())} · ${fmt(d.players)} ${english&&d.players===1?translate('player hand'):tr('玩家手')}</small></div>
+  <div class="meta"><span><b>${fmt(d.n)}</b> ${english&&d.n===1?translate('hand'):tr('手')}</span><span><b style="color:var(--${rate<0?'red':'green'})">${rate==null?"—":rate.toFixed(2)}</b> bb/100</span><span class="date">${esc(d.first)}　–　${esc(d.last)}</span></div>
   <div class="tools">${batchControls(d)}${onCurve?`<button class="tool curve" data-set="curve">${tr("盈利曲线")}</button>`:""}<button class="tool samples ${state.samples?'on':''}" data-set="samples" aria-pressed="${state.samples}" title="${tr("显示或隐藏样本量")}">${icon('eye')}${tr("样本")}</button>
   ${modal?`<button class="tool" data-set="theme" title="${tr("切换浅色或深色")}" aria-label="${tr("切换主题")}">${icon(host.classList.contains('light')?'moon':'sun')}</button><button class="tool close" data-set="close" aria-label="${tr("关闭")}">×</button>`:''}</div></header>
   ${scopeBar()}

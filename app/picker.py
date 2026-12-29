@@ -23,7 +23,7 @@ def mac_picker(folder,title):
                                     encoding='utf-8').rstrip('\r\n')
 
 
-def tk_picker(folder,title,english):
+def tk_picker(folder,title,file_label):
     import tkinter as tk
     from tkinter import filedialog
     root=tk.Tk()
@@ -31,16 +31,16 @@ def tk_picker(folder,title,english):
     root.attributes('-topmost',True)
     try:
         if folder:return filedialog.askdirectory(title=title,parent=root,mustexist=True)
-        return filedialog.askopenfilename(title=title,parent=root,filetypes=[('Hands' if english else '手牌','*.txt *.zip *.csv')])
+        return filedialog.askopenfilename(title=title,parent=root,filetypes=[(file_label,'*.txt *.zip *.csv')])
     finally:root.destroy()
 
 
 if __name__=='__main__':
+    from messages import message
     folder=sys.argv[1]=='folder'
-    english=language(data_folder())=='en'
-    if folder:title='Select hand history folder' if english else '选择手牌文件夹'
-    else:title='Select hand history file' if english else '选择本地手牌文件'
+    locale=language(data_folder())
+    title=message('选择手牌文件夹' if folder else '选择本地手牌文件',locale)
     if sys.platform=='darwin':
         path=mac_picker(folder,title+('' if folder else ' · TXT / ZIP / CSV'))
-    else:path=tk_picker(folder,title,english)
+    else:path=tk_picker(folder,title,message('手牌',locale))
     sys.stdout.buffer.write((path or '').encode('utf8'))

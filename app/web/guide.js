@@ -1,15 +1,14 @@
-import {S, $, api, btn, close, dialog, go, toast, top} from './app.js'
-import {brand, english, tr, macOS, macHome} from './i18n.js'
+import {S, $, api, btn, close, dialog, go, toast, top, options} from './app.js'
+import {brand, tr, macOS, macHome,local as pick,languages,locale} from './i18n.js'
 import {library} from './library.js'
 
-const pick=(zh,en)=>english?en:zh
 const intro=[
  {
   icon:'import', label:pick('导入手牌','Import hands'),
   title:pick('选择牌库和牌谱格式','Choose a library for your hands'),
-  text:pick('打开左下角「牌库管理与导入」。GG 英文现金桌使用普通库，WPK、PMS 和 PokerStars 请选择「新建 WPK / PokerStars 库」。','Open Libraries & Import. Use a regular library for GG, or New WPK / PokerStars library for PKNG, PMS and PokerStars cash hands.'),
+  text:pick('打开左下角「牌库管理与导入」。GG 现金桌、GG 锦标赛和 WPK / PokerStars 分别建库。导入比赛牌谱时请选择「新建 GG 锦标赛库」。','Open Libraries & Import. Use separate libraries for GG cash, GG tournaments and WPK / PokerStars. For tournament histories, choose New GG MTT library.'),
   action:pick('选择 TXT、文件夹或最外层 ZIP，点「开始导入」。核对文件和磁盘空间后确认，完成后点「查看已发布数据」。','Choose a TXT file, folder or outermost ZIP. Select Start import, check the files and disk space, then confirm. Choose View imported data when ready.'),
-  note:pick('GG 可选整个文件夹，一次导入多个 ZIP、TXT 和含完整牌谱 raw 列的 CSV。RAR 请先解压。牌谱保存在本机。','For GG, choose a folder to import multiple ZIPs, TXT files and CSVs with full histories in the raw column. Extract RAR files first. Hands stay on this device.'),
+  note:pick('GG 现金桌可选整个文件夹，一次导入多个 ZIP、TXT 和含完整牌谱 raw 列的 CSV。RAR 请先解压。牌谱保存在本机。','For GG cash, select a folder to import multiple ZIPs, TXT files and CSVs with full histories in the raw column. Extract RAR files first. Hands stay on this device.'),
   route:'library'
  },
  {
@@ -130,9 +129,31 @@ function illustration(step){
  }
 }
 
+function guideChapters(part){
+ const chapters=(part===2?tour:intro).map((chapter,index)=>({...chapter,index}))
+ if(!S.meta.mtt)return chapters
+ const preview=(a,key,b)=>`<span class="guide-chip">${a}</span>${icon(key,22)}<span class="guide-chip">${b}</span>`
+ const importMTT={...intro[0],preview:preview('TXT / ZIP','import','GG · MTT'),
+  text:pick('选择 GG 锦标赛 TXT、ZIP 或文件夹。每手按当时大盲折算，前注计入底池。','Choose GG tournament TXT files, ZIPs or a folder. Each hand uses its own blind level. Antes count toward the pot.'),
+  note:pick('本库只统计比赛筹码，无法从手牌推算奖金、赏金或投资回报率。','Tournament chips only. Hand histories cannot determine payouts, bounties or ROI.')}
+ const overview={icon:'trophy',route:'/mtt',label:pick('赛事概览','Tournaments'),title:pick('锦标赛概览','Tournament overview'),
+  preview:preview('GG · MTT','chart','Chip EV'),
+  text:pick('选 Hero 或单个玩家查看筹码盈亏。每手按该级别的大盲折算为 BB。','Choose Hero or one player to review chip results. Each hand uses the big blind at that level.'),
+  action:pick('点击赛事名称或盲注级别，再打开手牌记录或 MTT HUD，只看对应范围。','Select a tournament or blind level to filter Hand History and MTT HUD.'),
+  note:importMTT.note}
+ const hud={icon:'layout',route:'/mtt-hud',label:'MTT HUD',title:tour[7].title,
+  preview:preview('BB','bars','MTT HUD'),
+  text:pick('选择开局筹码深度（BB），再按位置比较开推、再推和跟推。','Choose a starting stack in BB, then compare open shoves, reshoves and calls by position.'),
+  action:pick('先看百分比下方的命中数和机会数。点「全部深度」返回完整样本。','Check hits and opportunities under each percentage. Select All stacks to restore the full sample.'),
+  note:tour[4].note}
+ if(part===1)return [importMTT,overview,hud,chapters[4]]
+ return [overview,hud,chapters[1],{...chapters[4],route:'/mtt'},
+  {...chapters[5],note:chapters[4].note},chapters[6],chapters[9],chapters[10]]
+}
+
 export function showGuide(start=0,part=1,automatic=false){
  if(top())return
- const chapters=part===2?tour:intro
+ const chapters=guideChapters(part)
  if(automatic){
   S.meta.tourSeen=true
   api('guide-seen',{part:2}).then(()=>{S.meta.guideSeen=true}).catch(e=>{S.meta.tourSeen=false;toast(e.message)})
@@ -143,7 +164,7 @@ export function showGuide(start=0,part=1,automatic=false){
  box.classList.add('guide')
  if(part===2)box.classList.add('tour')
  let step=chapters[start]?start:0
- const jump=btn('guide-language',english?'简体中文':'English','','quiet')
+ const jump=`<select id="guide-language" aria-label="${tr('界面语言')}" class="quiet">${options(languages,locale)}</select>`
  box.innerHTML=`<header>${emblem()}<strong>${brand}</strong><span class="spacer"></span>${jump}
  ${btn('close',icon('close'),'','ib',`aria-label="${tr('关闭')}"`)}</header>
  <div class="guide-body"><nav aria-label="${tr('使用教程')}"><div class="guide-parts">${[pick('入门','Start'),pick('导入后','Review')].map((label,i)=>btn('guide-part',(i+1)+' · '+label,i+1,i+1===part?'btn lit':'quiet')).join('')}</div>
@@ -160,7 +181,7 @@ export function showGuide(start=0,part=1,automatic=false){
   box.querySelectorAll('.guide-step').forEach((b,i)=>b.setAttribute('aria-current',i===step?'step':'false'))
   const action=c.route==='library'?pick('去导入','Import hands'):pick('打开此页','Open page')
   const link=(step===0||S.meta.hands)&&!last?btn('guide-open',action+icon('arrowout',14),'','quiet'):''
-  $('article',box).innerHTML=`<div class="guide-preview" aria-hidden="true">${part===2?example(step):illustration(step)}</div>
+  $('article',box).innerHTML=`<div class="guide-preview" aria-hidden="true">${c.preview||(part===2?example(c.index):illustration(c.index))}</div>
    <div class="guide-caption"><span>${step+1} / ${chapters.length}　·　${c.label}</span>${link}</div>
    <h2>${c.title}</h2><p>${c.text}</p><p>${c.action}</p><div class="guide-tip">${icon('info',15)}<span>${c.note}</span></div>`
   $('article',box).scrollTop=0
@@ -185,6 +206,15 @@ export function showGuide(start=0,part=1,automatic=false){
   paint()
   if(document.activeElement===document.body||document.activeElement===back&&back.disabled)next.focus()
  }
+ $('#guide-language',box).addEventListener('change',async e=>{
+  const select=e.currentTarget
+  select.disabled=true
+  try{
+   await api('language',{language:select.value})
+   if(panel.isConnected)sessionStorage.setItem(guideKey,String(step+(part===2?100:0)))
+   location.reload()
+  }catch(err){select.value=locale;select.disabled=false;toast(err.message)}
+ })
  box.addEventListener('click',async e=>{
   const b=e.target.closest('button')
   if(!b||b.disabled||!b.dataset.act?.startsWith('guide-'))return
@@ -195,18 +225,11 @@ export function showGuide(start=0,part=1,automatic=false){
   case 'guide-back':move(step-1);break
   case 'guide-open':open();break
   case 'guide-next':step===chapters.length-1?open():move(step+1);break
-  case 'guide-language':
-   b.disabled=true
-   try{
-    await api('language',{language:english?'zh-CN':'en'})
-    if(panel.isConnected)sessionStorage.setItem(guideKey,String(step+(part===2?100:0)))
-    location.reload()
-   }catch(err){b.disabled=false;toast(err.message)}
-   break
   default:return
   }
  })
  box.addEventListener('keydown',e=>{
+  if(e.target.tagName==='SELECT')return
   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
    e.preventDefault()
    move(step+(e.key==='ArrowRight'?1:-1))

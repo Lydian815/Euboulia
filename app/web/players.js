@@ -3,13 +3,15 @@ import {playerCard} from './player-card.js'
 import {S,$,btn,esc,fmt,pct,money,api,dialog,close,toast,apply,pager,go,group,blankScope} from './app.js'
 const marked=new Map()
 let page=1,q='',order='hands',desc=true,libraryId
+const directory=()=>S.meta.mtt?{scope:{...S.scope,subject:null,opponent:null,lo:null,hi:null}}:{}
 function reset(){
- if(libraryId!==S.meta.library){marked.clear();libraryId=S.meta.library;page=1;q=''}
+ const key=S.meta.library+JSON.stringify(directory())
+ if(libraryId!==key){marked.clear();libraryId=key;page=1;q=''}
 }
 function select(ids){
  const names=ids.map(id=>S.names[id]||id)
  if(!names.length)return toast(tr("请先选择玩家"))
- return apply({mode:'label',source:'',subject:{ids},opponent:null},['/popup','/research/lines'].includes(S.page)?S.page:'/overview')
+ return apply({mode:'label',source:'',subject:{ids},opponent:null},['/popup','/research/lines','/mtt','/mtt-hud'].includes(S.page)?S.page:'/overview')
 }
 export function pick(){
  reset()
@@ -19,7 +21,7 @@ export function pick(){
  async function find(){
   const token=++seq
   try{
-   const r=await api('players',{mode:'label',q:search.value.trim(),page:1,size:24,sort:'hands'})
+   const r=await api('players',{...directory(),mode:'label',q:search.value.trim(),page:1,size:24,sort:'hands'})
    if(token!==seq||!p.isConnected)return
    out.innerHTML=r.rows.map(x=>{S.names[x.id]=x.name;return btn('show-player',`<b>${esc(x.name)}</b><small>${esc(x.source)} · ${fmt(x.hands)} ${tr("手")}</small>`,x.id,'candidate')}).join('')||`<p>${tr("没有找到玩家")}</p>`
   }catch(err){out.textContent=err.message}
@@ -29,7 +31,7 @@ export function pick(){
 }
 export async function players({root,api,signal}){
  reset()
- const r=await api('players',{mode:'label',page,size:50,q,sort:order,desc})
+ const r=await api('players',{...directory(),mode:'label',page,size:50,q,sort:order,desc})
  if(signal.aborted)return
  const col=(k,name)=>`<th>${btn('players-sort',name+(order===k?(desc?' ↓':' ↑'):''),k,'quiet')}</th>`
  root.innerHTML=`<div class="row"><h1>${tr("玩家与分组")}</h1><small>${fmt(r.total)} ${tr("人")}</small><span class="spacer"></span>${btn('player-pool',tr("全体合计"))}</div>
@@ -44,9 +46,9 @@ export async function players({root,api,signal}){
 export async function playerAction(a,v){
  switch(a){
  case 'line-group':case 'line-hero':return apply({subject:a==='line-hero'?{hero:true}:{group:v},opponent:null,mode:'label',source:''},'/research/lines')
- case 'player-pool':return apply({subject:null,opponent:null,mode:'label',source:''},['/popup','/research/lines'].includes(S.page)?S.page:'/overview')
+ case 'player-pool':return apply({subject:null,opponent:null,mode:'label',source:''},['/popup','/research/lines','/mtt','/mtt-hud'].includes(S.page)?S.page:'/overview')
  case 'player-card':{
-  const scope={...blankScope(),subject:{ids:[v]}}
+  const scope={...(directory().scope||blankScope()),subject:{ids:[v]}}
   return playerCard(scope,S.names[v],()=>apply(scope,'/overview',true))
  }
  case 'show-player':return select([v])

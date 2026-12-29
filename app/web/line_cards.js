@@ -1,6 +1,5 @@
-import {english} from './i18n.js'
+import {local as L} from './i18n.js'
 
-const L = (zh,en) => english ? en : zh
 export const cardViews = {
  hand_profile:L('牌力与听牌','Hand profile'),
  hand_detail:L('成牌细分','Made hand detail'),
@@ -66,8 +65,8 @@ export function cardLabel(key) {
  const match = numeric.exec(key)
  if(!match)return undefined
  const [,kind,n] = match
- if(kind==='run')return n==='1'?L('无连张','No run'):L(n+' 连张',n+' consecutive')
- return kind==='density'?n+' / 5':L(n+' 组合',n+' combos')
+ if(kind==='run')return n==='1'?L('无连张','No run'):n+L(' 连张',' consecutive')
+ return kind==='density'?n+' / 5':n+L(' 组合',' combos')
 }
 export function cardOrder(group,key) {
  const match = numeric.exec(key)

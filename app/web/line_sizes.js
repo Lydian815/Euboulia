@@ -1,7 +1,6 @@
-import {english} from './i18n.js'
+import {local as L} from './i18n.js'
 import {dialog,close,esc,options} from './app.js'
 
-const L=(zh,en)=>english?en:zh
 const max=4294967295
 const names={
  potPct:L('行动前底池 %','% of pot before action'),

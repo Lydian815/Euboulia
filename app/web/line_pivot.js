@@ -1,8 +1,7 @@
-import {english} from './i18n.js'
+import {local as L} from './i18n.js'
 import {esc,fmt,money,tone} from './app.js'
 import {cardOrder} from './line_cards.js'
 
-const L=(zh,en)=>english?en:zh
 const ratio=(n,d)=>d?n*100/d:null
 const percent=v=>v==null?'—':fmt(v,2)+'%'
 const count=v=>fmt(v)
@@ -75,7 +74,7 @@ export function pivot({rows,overall,state,groups,axis,label,button}){
    <strong>${value}</strong><small>n=${sample}</small></button></td>`
  }
  const sampleName={known:L('已结算','settled'),evKnown:L('EV 已知','known EV'),shownKnown:L('已结算摊牌','settled showdowns')}[base]
- const legend=sampleName?L('n 为命中手数，样本不全时显示「'+sampleName+' / 命中」。','n counts hits. Partial samples show '+sampleName+' / hits.'):L('n 为命中手数。','n counts hits.')
+ const legend=sampleName?L('n 为命中手数，样本不全时显示「','n counts hits. Partial samples show ')+sampleName+L(' / 命中」。',' / hits.'):L('n 为命中手数。','n counts hits.')
  return `<div class="row la-pivot-note"><small>${legend} ${L('点格子查看手牌，· 表示无记录。','Select a cell for hands. A dot means no records.')}</small>
   <span class="spacer"></span>${pager('row',axes[0].size,L('行','Rows'))}${pager('col',axes[1].size,L('列','Columns'))}</div>
   <div class="la-scroll la-pivot"><table aria-label="${esc(axis(a)+' × '+axis(b)+' · '+name)}"><thead><tr>

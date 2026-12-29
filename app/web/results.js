@@ -1,5 +1,5 @@
 import {mountReplay,finalBoards} from './replay.js'
-import {tr,english} from './i18n.js'
+import {tr,english,local} from './i18n.js'
 import {playerCard,mountStats} from './player-card.js'
 import {feePanel,currencyMark} from './fees.js'
 import {mountProfitTable} from './profit-table.js'
@@ -12,13 +12,13 @@ const cell=x=>`<b class="${tone(x)}">${money(x)}</b>`
 const heading=()=>`<small>${esc([who(),period(),detail()].filter(Boolean).join(' · '))}</small>`
 const dateAgo=n=>{const d=new Date(S.meta.end.slice(0,10)+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-n+1);return d.toISOString().slice(0,10)}
 function curveTarget(subject,mode='label',source=''){
- return apply({subject,mode,source,opponent:null,relation:'table'},S.page==='/popup'?'/popup':'/overview')
+ return apply({subject,mode,source,opponent:null,relation:'table'},['/popup','/mtt','/mtt-hud'].includes(S.page)?S.page:'/overview')
 }
-function curveTools(s){
+export function curveTools(s){
  const h=S.meta.heroPlayer,sub=s.subject,g=group(sub?.group)
  const isHero=h?sub?.ids?.length===1&&sub.ids[0]===h.id:sub?.hero
  const hero=h||S.meta.hasHero
- const chip=(action,text,on)=>btn(action,esc(text),'',on?'sel':'',`aria-pressed="${!!on}" ${on&&action!=='curve-all'?`data-scope-key="subject" title="${english?'Right-click to return to the pool':'右键返回全池'}"`:''}`)
+ const chip=(action,text,on)=>btn(action,esc(text),'',on?'sel':'',`aria-pressed="${!!on}" ${on&&action!=='curve-all'?`data-scope-key="subject" title="${local('右键返回全池','Right-click to return to the pool')}"`:''}`)
  const hint=!sub?tr("同桌输赢会互相抵消"):g?fmt(g.count)+` ${tr("人名单 · 同手合并")}`:sub.ids?.length>1?fmt(sub.ids.length)+` ${tr("人 · 同手合并")}`:isHero&&!h?tr("按牌谱标记汇总"):''
  return `<div class="row curve-tools"><div class="periods" role="group" aria-label="${tr("统计对象")}">
  ${chip(hero?'curve-hero':'hero-menu',hero?'Hero':tr("设置 Hero"),isHero)}
@@ -101,7 +101,7 @@ export async function showResults(ctx){
  const periods=[[7,tr("7 天")],[30,tr("30 天")],[90,tr("90 天")],[0,tr("全部")]]
  const periodChip=([d,t])=>{
   const active=!s.lo&&(d?s.start===dateAgo(d)&&s.end===S.meta.end.slice(0,10):!s.start&&!s.end)
-  return btn('period',t,d,active?'sel':'',active&&d?`data-scope-key="dates" title="${english?'Right-click to clear dates':'右键清除日期筛选'}"`:'')
+  return btn('period',t,d,active?'sel':'',active&&d?`data-scope-key="dates" title="${local('右键清除日期筛选','Right-click to clear dates')}"`:'')
  }
  const [a,b]=money(r.net).split('.')
  const partial=r.known<r.player_hands
@@ -113,7 +113,7 @@ export async function showResults(ctx){
  <div class="mini-label ev-head" title="${tr("按")} ${fmt(r.evKnown)} ${tr("个 EV 已知玩家手计算")}"><span>${marker('ev')}All-in EV</span><strong class="metric-rate"><span id="ev-rate">${money(evRate(r))}</span> <small>bb/100</small></strong></div></div>
  <div class="period-space"><div class="periods">${periods.map(periodChip).join('')}</div></div></div>
  <div class="row caption">${btn('numbers',`${esc(r.start?.slice(0,10)||'—')} – ${esc(r.end?.slice(0,10)||'—')}　·　${fmt(r.player_hands)} ${tr("玩家手")}${partial?`　${tr("·　已结算")} `+fmt(r.known):''}`,'','quiet')}<span class="spacer"></span>${btn('info',s.mode==='label'?tr("按显示名（含匿名 ID）"):tr("仅已核实账号"),'','quiet')}</div>
- ${curveTools(s)}${r.hands?`<div class="chart-fees" aria-live="polite" aria-label="${tr("分摊抽水")}" aria-busy="true" title="${tr("基础和 Extra 分别按每位玩家扣除退回后的净出资占比分摊。分母为全部入选玩家手，含零出资。点击净盈利查看明细。")}">${chargeRow(null,s.unit,s.subject)}</div>`:''}<div class="chart-block">${r.hands?`<div class="plot"><svg id="graph" width="100%" height="100%" tabindex="0" role="img" aria-label="${tr("累计盈利，左右方向键移动，回车查看单手，拖选区间")}"></svg><div id="hover-line"></div><div id="drag-band"></div><div id="point-info"></div><div class="bubble"></div></div><div class="legend"></div>`:empty(tr("本期 0 手。当前条件没有匹配的手牌。"),btn('filter',tr("调整筛选"))+btn('reset',tr("重置范围")))}</div>
+ ${curveTools(s)}${r.hands&&!S.meta.mtt?`<div class="chart-fees" aria-live="polite" aria-label="${tr("分摊抽水")}" aria-busy="true" title="${tr("基础和 Extra 分别按每位玩家扣除退回后的净出资占比分摊。分母为全部入选玩家手，含零出资。点击净盈利查看明细。")}">${chargeRow(null,s.unit,s.subject)}</div>`:''}<div class="chart-block">${r.hands?`<div class="plot"><svg id="graph" width="100%" height="100%" tabindex="0" role="img" aria-label="${tr("累计盈利，左右方向键移动，回车查看单手，拖选区间")}"></svg><div id="hover-line"></div><div id="drag-band"></div><div id="point-info"></div><div class="bubble"></div></div><div class="legend"></div>`:empty(tr("本期 0 手。当前条件没有匹配的手牌。"),btn('filter',tr("调整筛选"))+btn('reset',tr("重置范围")))}</div>
 `
  if(r.hands){
  const svg=$('#graph'),plot=svg.parentElement
@@ -122,6 +122,7 @@ export async function showResults(ctx){
  r.rates=s.unit==='USD'||!r.known?{}:{showdown:r.showdown*100/r.known,nonshowdown:r.nonshowdown*100/r.known}
  repaint=paint;paint()
  mountProfitTable(ctx,r)
+ if(S.meta.mtt)return
  const panel=root.querySelector('.chart-fees')
  ctx.api('chart-fees',{scope:s}).then(m=>{
   if(signal.aborted||!panel.isConnected)return
@@ -197,7 +198,7 @@ async function hands({root,scope,api}){
  const r=await api('hands',{scope,page:S.handPage,size:50,sort:S.handSort,desc:S.desc,q:handQ,starred})
  rows=r.rows
  root.innerHTML=`<div class="row"><h1>${tr("手牌记录")}</h1>${heading()}<span class="spacer"></span>${btn('go',tr("返回曲线"),'/overview')}</div><form class="row fields-inline" id="hand-search"><input name="q" placeholder="${tr("#牌号、22、AKs、AsKh")}" value="${esc(handQ)}"><button class="btn">${tr("查找")}</button>${btn('star-filter',tr("只看收藏"),'',starred?'btn lit':'btn')}<span class="spacer"></span><small>${fmt(r.unique)} ${tr("手 · 每行一玩家手 ·")} ${scope.unit}</small>${btn('csv',tr("导出范围 CSV"))}</form>
- <div class="table-wrap"><table class="sheet"><thead><tr><th></th>${[['date',tr("时间 / 牌号")],['',tr("玩家")],['',tr("位置")],['',tr("底牌")],['',tr("公共牌")],['pot',S.meta.multi?(english?'Pot':'底池'):tr("底池 $")],['',tr("摊牌")],['net',tr("净额")],['','All-in EV']].map(([k,t])=>`<th>${k?btn('hand-sort',t+(k===S.handSort?(S.desc?' ↓':' ↑'):''),k,''):t}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr data-act="hand-row" data-v="${i}" class="${r.id===S.selectedHand?'selected':''}"><td>${ib('star','star',tr("切换收藏"),i,r.starred?'gold':'')}</td><td>${btn('hand-row',esc(r.date),i,'')}<small>${esc(r.site_id)}</small></td><td>${esc(r.player)}</td><td>${esc(r.position)}</td><td>${cards(r.cards)}</td><td>${cards(r.board)}</td><td>${r.currency?esc(r.currency)+' ':''}${fmt(r.pot,2)}</td><td>${r.showdown==null?'—':r.showdown?tr("是"):tr("否")}</td><td>${cell(r.net)}</td><td>${cell(r.ev)}</td></tr>`).join('')}</tbody></table></div>${!r.total?empty(tr("没有匹配的玩家手。")):''}${pager('hands-page',S.handPage,r.total)}`
+ <div class="table-wrap"><table class="sheet"><thead><tr><th></th>${[['date',tr("时间 / 牌号")],['',tr("玩家")],['',tr("位置")],['',tr("底牌")],['',tr("公共牌")],['pot',S.meta.multi?(local('底池','Pot')):tr("底池 $")],['',tr("摊牌")],['net',tr("净额")],['','All-in EV']].map(([k,t])=>`<th>${k?btn('hand-sort',t+(k===S.handSort?(S.desc?' ↓':' ↑'):''),k,''):t}</th>`).join('')}</tr></thead><tbody>${rows.map((r,i)=>`<tr data-act="hand-row" data-v="${i}" class="${r.id===S.selectedHand?'selected':''}"><td>${ib('star','star',tr("切换收藏"),i,r.starred?'gold':'')}</td><td>${btn('hand-row',esc(r.date),i,'')}<small>${esc(r.site_id)}</small></td><td>${esc(r.player)}</td><td>${esc(r.position)}</td><td>${cards(r.cards)}</td><td>${cards(r.board)}</td><td>${r.currency?esc(r.currency)+' ':''}${fmt(r.pot,2)}</td><td>${r.showdown==null?'—':r.showdown?tr("是"):tr("否")}</td><td>${cell(r.net)}</td><td>${cell(r.ev)}</td></tr>`).join('')}</tbody></table></div>${!r.total?empty(tr("没有匹配的玩家手。")):''}${pager('hands-page',S.handPage,r.total)}`
  $('#hand-search').onsubmit=e=>{e.preventDefault();handQ=e.target.q.value.trim();resultsAction('hands-page',1)}
 }
 export async function openHand(id,pid,decision){
@@ -207,7 +208,6 @@ export async function openHand(id,pid,decision){
  if(!p.isConnected)return
  S.selectedHand=r.id
  const symbol=currencyMark(r.currency),unit=S.scope.unit
- const local=(zh,en)=>document.documentElement.lang==='en'?en:zh
  const fixes={
   small_blind:local('按实际小盲注校正','Small blind corrected to the posted amount'),
   co_payment:local('恢复 CO 投入','CO contribution restored'),
@@ -231,11 +231,11 @@ export async function openHand(id,pid,decision){
   if(k==='pot_rebuilt')return local('已按核验后的行动与派奖重算底池','Pot reconciled with actions and awards')
   return (Object.hasOwn(fixes,k)?fixes[k]:esc(k))+(seat?' · '+local('座位 ','Seat ')+esc(seat):'')
  }).join(' / ')
- $('.drawbody',p).innerHTML=`<div class="fields"><div class="row"><h3>${esc(r.site_id)}</h3>${esc(r.date)} ${esc(r.zone||"")}<span class="spacer"></span>${esc(r.player)}</div><small>${tr("牌桌")} ${r.currency?esc(r.source)+' · '+esc(r.currency)+' · ':''}${esc(r.table)} ${tr("· 大盲 $").replace("$",symbol)}${fmt(r.bb,2)}${r.straddle?' · ST '+symbol+fmt(r.straddle,2)+' ('+fmt(r.straddle/r.bb,2)+' BB)':''} · ${r.balanced?tr("账本已核平"):tr("金额未完全核平")}</small>
+ $('.drawbody',p).innerHTML=`<div class="fields"><div class="row"><h3>${esc(r.site_id)}</h3>${esc(r.date)} ${esc(r.zone||"")}<span class="spacer"></span>${esc(r.player)}</span></div>${r.mtt?`<strong>${esc(r.mtt.title)} · #${esc(r.mtt.tournament)}</strong><span>Lv. ${r.mtt.level} · ${fmt(r.mtt.sb)}/${fmt(r.mtt.bb)} · Ante ${fmt(r.mtt.ante)}</span>`:''}<small>${tr("牌桌")} ${r.currency?esc(r.source)+' · '+esc(r.currency)+' · ':''}${esc(r.table)} ${tr("· 大盲 $").replace("$",symbol)}${fmt(r.bb,2)}${r.straddle?' · ST '+symbol+fmt(r.straddle,2)+' ('+fmt(r.straddle/r.bb,2)+' BB)':''} · ${r.balanced?tr("账本已核平"):tr("金额未完全核平")}</small>
 
  ${repaired?note(local('导入校正 · ','Import notes · ')+repaired):''}
  <div class="rp"></div>
-  ${feePanel(r.raw,r.feeShare,r)}
+  ${r.mtt?'':feePanel(r.raw,r.feeShare,r)}
  <details><summary>${tr("显示终局牌面及事后底牌")}</summary><div class="row">${finalBoards(r,cards)}<small>${tr("终局牌面 · 底池 $").replace("$",symbol)}${fmt(r.pot,2)}</small></div>
  ${r.allin?.stage?note(({preflop:tr("翻前"),flop:tr("翻牌"),turn:tr("转牌")})[r.allin.stage]+tr("全下 · 扣费后可分 $").replace("$",symbol)+fmt(r.allin.netPot,2)+(r.allin.pots?` ${tr("· 分层计算，详见各池权益")}`:'')+` ${tr("· All-in EV 以")} `+S.scope.unit+` ${tr("显示")}`):r.participants.some(x=>x.showdown&&x.ev==null&&x.net!=null)?note(tr("这手牌的全下权益或边池分配无法可靠确认，相关座位的 EV 留空。")):''}
  ${(r.allin?.pots||[]).map((v,i)=>note((i?`${tr("边池")} `+i:tr("主池"))+' · '+symbol+fmt(v.netPot,2)+' · '+Object.entries(v.shares).map(([s,x])=>`${tr("座位")} `+s+' '+pct(100*x)).join(' / '))).join('')}
