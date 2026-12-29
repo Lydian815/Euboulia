@@ -2,7 +2,7 @@
 # Usage: bash tools/package-macos.sh (from the source tree on a Mac)
 set -euo pipefail
 cd "$(dirname "$0")/.."
-arch=$(uname -m)
+arch=${EUBOULIA_MAC_ARCH:-$(uname -m)}
 case "$arch" in
   arm64) target=aarch64; digest=31560ea435133f1f81691492e56a84471e618ce242a835eb87e24c79c57c993c ;;
   x86_64) target=x86_64; digest=9e108fdb39f20ebcd1e618c3ece8d34e9b98731429e5f81729c867e94604b191 ;;
@@ -21,16 +21,30 @@ curl --fail --location --retry 3 "https://github.com/astral-sh/python-build-stan
 echo "$digest  $tmp/python.tar.gz" | shasum -a 256 -c -
 tar -xzf "$tmp/python.tar.gz" -C "$resources"
 py="$resources/python/bin/python3.14"
-"$py" -IB -c 'import compression.zstd, sqlite3, platform; print(platform.machine(),sqlite3.sqlite_version)'
+hostpy="$py"
+if [[ "$arch" == "$(uname -m)" ]]; then
+    "$py" -IB -c 'import compression.zstd, sqlite3, platform; print(platform.machine(),sqlite3.sqlite_version)'
+else
+    # Intel build hosts cannot execute the arm64 interpreter. Use a host
+    # interpreter for Info.plist only and compile zstd for the target CPU.
+    [[ "$(uname -m)" == x86_64 && "$arch" == arm64 ]] || exit 1
+    hostpy=$(command -v python3)
+    curl --fail --location --retry 3 https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz -o "$tmp/zstd.tgz"
+    echo "2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8  $tmp/zstd.tgz" | shasum -a 256 -c -
+    tar -xzf "$tmp/zstd.tgz" -C "$tmp"
+    export EUBOULIA_ZSTD_PREFIX="$tmp/zstd-1.6.0"
+    ln -s lib "$EUBOULIA_ZSTD_PREFIX/include"
+    make -C "$EUBOULIA_ZSTD_PREFIX/lib" -j3 libzstd.a CC="clang -arch arm64" ZSTD_LEGACY_SUPPORT=0
+fi
 cp app/*.py app/*.eqt README.md LICENSE CASH-FORMATS.md "$app/"
 cp -R app/web "$app/"
 bash tools/build-native-macos.sh "$app"
-zstd=$(brew --prefix zstd)
+zstd=${EUBOULIA_ZSTD_PREFIX:-$(brew --prefix zstd)}
 for license in "$zstd/LICENSE" "$zstd/LICENSE.txt" "$zstd/LICENSE.md"; do
     if [[ -f "$license" ]]; then cp "$license" "$app/ZSTD-LICENSE.txt"; break; fi
 done
 test -s "$app/ZSTD-LICENSE.txt"
-xcrun clang -Wall -Wextra -Os tools/macos-launch.c -o "$bundle/Contents/MacOS/Euboulia"
+xcrun clang -arch "$arch" -Wall -Wextra -Os tools/macos-launch.c -o "$bundle/Contents/MacOS/Euboulia"
 
 icons="$tmp/Euboulia.iconset"
 mkdir "$icons"
@@ -39,7 +53,7 @@ for n in 16 32 128 256 512; do
     sips -s format png -z "$((n*2))" "$((n*2))" app/Euboulia.ico --out "$icons/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$icons" -o "$resources/Euboulia.icns"
-"$py" -IB - "$bundle" <<'PY'
+"$hostpy" -IB - "$bundle" <<'PY'
 import plistlib,sys,runpy
 from pathlib import Path
 bundle=Path(sys.argv[1])
@@ -64,6 +78,14 @@ bundle="$qa/Euboulia.app"
 codesign --verify --strict "$bundle"
 app="$bundle/Contents/Resources/Euboulia"
 py="$bundle/Contents/Resources/python/bin/python3.14"
+for binary in "$bundle/Contents/MacOS/Euboulia" "$py" "$app"/*.dylib; do
+    xcrun lipo "$binary" -verify_arch "$arch"
+done
+if [[ "$arch" != "$(uname -m)" ]]; then
+    echo "Cross build, verified architectures, exports and signature only."
+    shasum -a 256 "$zip"
+    exit 0
+fi
 ln -s "$app" "$qa/out/Euboulia"
 ln -s "$app" "$qa/app"
 cp -R tests "$qa/tests"

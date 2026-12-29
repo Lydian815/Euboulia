@@ -331,10 +331,13 @@ def _records(stream,kind):
         if buf:yield ''.join(buf),'{}'
 
 def records(path,cancel=None):
+    import archive_tree
+    if isinstance(path,archive_tree.Folder):
+        for item in path.inputs(cancel):yield from records(item,cancel)
+        return
     path=Path(path)
     if zipfile.is_zipfile(path):
         with zipfile.ZipFile(path) as z:
-            import archive_tree
             for owner,_,item,ext in archive_tree.entries(z,cancel):
                 with owner.open(item) as stream:yield from _records(stream,ext)
     elif path.suffix.lower()=='.zip':
@@ -386,7 +389,7 @@ def import_file(db,path,limit=None,progress=None,cancel=None,source='GG',filenam
                 # of currently available RAM for parsers, sorters and other apps.
                 # Large append jobs also need to retain the existing unique
                 # indexes as inserts touch widely scattered pages.
-                fraction=4 if writer.gate or (batch and Path(path).stat().st_size>=256<<20) else 8
+                fraction=4 if writer.gate or (batch and (path.expanded if hasattr(path,'expanded') else Path(path).stat().st_size)>=256<<20) else 8
                 budget=max(8192,min(8<<20,free//(fraction*1024)))
                 cap=int(os.environ.get('EUBOULIA_CACHE_MIB','0'))
                 # The staged append avoids random body-index writes. Preserve
@@ -468,7 +471,7 @@ def import_file(db,path,limit=None,progress=None,cancel=None,source='GG',filenam
         state.update(status='cancelled' if isinstance(exc,Cancelled) else 'failed',added=0,unbalanced=0,
             message='未发布，已回滚。'+('用户取消' if isinstance(exc,Cancelled) else type(exc).__name__+'，请检查文件、编码和格式'))
         import archive_tree
-        if isinstance(exc,(archive_tree.ArchiveError,zipfile.BadZipFile)):
+        if isinstance(exc,(archive_tree.ArchiveError,zipfile.BadZipFile)) or str(exc) in ('CSV 缺少 raw 列','无可识别手牌'):
             state['message']='未发布，已回滚。'+str(exc)[:260]
         if isinstance(exc,sqlite3.IntegrityError) and 'same-hand-alias-conflict' in str(exc):
             state['message']='导入已回滚。已关联的两个名称出现在同一手的不同座位，请在玩家与分组中撤销该关联，再重新导入。'

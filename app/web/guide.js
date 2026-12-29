@@ -9,7 +9,7 @@ const intro=[
   title:pick('选择牌库和牌谱格式','Choose a library for your hands'),
   text:pick('打开左下角「牌库管理与导入」。GG 英文现金桌使用普通库，WPK、PMS 和 PokerStars 请选择「新建 WPK / PokerStars 库」。','Open Libraries & Import. Use a regular library for GG, or New WPK / PokerStars library for PKNG, PMS and PokerStars cash hands.'),
   action:pick('选择 TXT、文件夹或最外层 ZIP，点「开始导入」。核对文件和磁盘空间后确认，完成后点「查看已发布数据」。','Choose a TXT file, folder or outermost ZIP. Select Start import, check the files and disk space, then confirm. Choose View imported data when ready.'),
-  note:pick('牌谱保存在本机。GG 库也支持包含完整 raw 原文的 CSV。','Hands stay on this device. GG libraries also accept CSV files with a full history in the raw column.'),
+  note:pick('GG 可选整个文件夹，一次导入多个 ZIP、TXT 和含完整牌谱 raw 列的 CSV。RAR 请先解压。牌谱保存在本机。','For GG, choose a folder to import multiple ZIPs, TXT files and CSVs with full histories in the raw column. Extract RAR files first. Hands stay on this device.'),
   route:'library'
  },
  {

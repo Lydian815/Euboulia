@@ -2,7 +2,7 @@ name: macOS packages
 on:
   workflow_dispatch:
   push:
-    branches: [build/macos-1.1.0]
+    branches: ['build/**']
 permissions:
   contents: read
 jobs:
@@ -15,19 +15,24 @@ jobs:
             arch: arm64
           - runner: macos-15-intel
             arch: x86_64
+          - runner: macos-15-intel
+            arch: arm64
+            variant: -cross
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - name: Build, relocate and test
+      - name: Build and verify Mac bundle
+        env:
+          EUBOULIA_MAC_ARCH: ${{ matrix.arch }}
         run: |
-          test "$(uname -m)" = "${{ matrix.arch }}"
+          if [[ -z "${{ matrix.variant }}" ]]; then test "$(uname -m)" = "$EUBOULIA_MAC_ARCH"; fi
           bash tools/package-macos.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: Euboulia-macOS-${{ matrix.arch }}
+          name: Euboulia-macOS-${{ matrix.arch }}${{ matrix.variant }}
           path: out/Euboulia-macOS-${{ matrix.arch }}.zip
           if-no-files-found: error
           compression-level: 0

@@ -152,6 +152,15 @@ class _Reader:
         self.stats['rar' if ext == 'rar' else 'skipped'] += 1
         return None
 
+    def skip_mac_metadata(self, name):
+        # AppleDouble files inherit the real file's extension, including .zip.
+        if '._' not in name and '__MACOSX' not in name:
+            return False
+        if any(part == '__MACOSX' or part.startswith('._') for part in name.replace('\\', '/').split('/')):
+            self.stats['skipped'] += 1
+            return True
+        return False
+
     def budget(self, size, nested=False):
         s = self.stats
         if self.preview:
@@ -249,7 +258,7 @@ class _Reader:
         with _Zip(fp) as archive:
             self.stats['archives'] += 1
             for info in archive.members(self):
-                if info.is_dir():
+                if info.is_dir() or self.skip_mac_metadata(info.filename):
                     continue
                 kind = self.kind(info.filename)
                 if not kind:
@@ -276,6 +285,8 @@ class _Reader:
 
     def walk(self, path, name, depth=0):
         self.check()
+        if self.skip_mac_metadata(path.name):
+            return
         if path.is_dir():
             if depth > 64:
                 raise ArchiveError('文件夹层数超过读取上限。')

@@ -4,7 +4,7 @@ The dispatcher owns one root ZIP. Each queued task keeps its child ZipFile alive
 until it has read its member. The backing store belongs to that child only.
 """
 from __future__ import annotations
-import io, os, shutil, struct, tempfile, zipfile, weakref, threading, time
+import hashlib, io, os, shutil, struct, tempfile, zipfile, weakref, threading, time
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -23,6 +23,56 @@ class Inventory(NamedTuple):
     archives:int
     depth:int
     scratch:int
+
+class Folder:
+    """A snapshot of real files for one ordered import, with one batch limit."""
+    def __init__(self,root,scratch=None):
+        self.root=Path(root).resolve()
+        self.files=[]
+        self.size=self.expanded=self.leaves=self.archives=self.depth=self.scratch=0
+        # Never enter symlinks or Windows junctions. Propagate scan errors so
+        # a denied subdirectory cannot silently turn into an incomplete import.
+        pending=[self.root]
+        while pending:
+            with os.scandir(pending.pop()) as entries:
+                for entry in entries:
+                    if entry.name.startswith('._') or entry.name=='__MACOSX' or entry.is_symlink():continue
+                    if entry.is_dir(follow_symlinks=False):
+                        if os.name=='nt' and entry.stat(follow_symlinks=False).st_file_attributes & 0x400:continue
+                        pending.append(entry.path)
+                    elif entry.is_file(follow_symlinks=False):
+                        path=Path(entry.path)
+                        if path.suffix.lower() in (*LEAVES,'.zip'):self.files.append((path,_stamp(path)))
+        if not self.files:raise ValueError('文件夹下没有 TXT、ZIP 或 CSV 手牌。')
+        self.files.sort(key=lambda x:tuple((n.casefold(),n) for n in x[0].relative_to(self.root).parts))
+        digest=hashlib.sha256()
+        for path,stamp in self.files:
+            digest.update(repr(stamp).encode('utf-8','surrogatepass'))
+            self.size+=stamp[2]
+            if path.suffix.lower()=='.zip':
+                try:inv=inventory(path,scratch)
+                except (zipfile.BadZipFile,NotImplementedError,EOFError) as exc:
+                    raise ArchiveError(f'ZIP {path.name[:120]} · 无法读取 ZIP 文件') from exc
+                self.expanded+=inv.expanded
+                self.leaves+=inv.files
+                self.archives+=inv.archives
+                self.depth=max(self.depth,inv.depth)
+                self.scratch=max(self.scratch,inv.scratch)
+            else:
+                self.expanded+=stamp[2]
+                self.leaves+=1
+        self.source_stamp=digest.hexdigest()
+        if not self.leaves:raise ValueError('ZIP 及其子包里未找到 TXT 或 CSV 手牌文件。')
+
+    def __fspath__(self):
+        return os.fspath(self.root)
+
+    def inputs(self,cancel):
+        for path,stamp in self.files:
+            check(cancel)
+            if path.is_symlink() or not path.resolve().is_relative_to(self.root) or _stamp(path)!=stamp:
+                raise ArchiveError('导入期间源文件发生变化，请重新选择文件夹。')
+            yield path
 
 def nested(archive):
     return any(not m.is_dir() and m.filename.lower().endswith('.zip') for m in archive.infolist())
@@ -136,6 +186,8 @@ def entries(archive,cancel=None,*,metadata=False,counters=None,scratch=None):
     def visit(parent,level,spilled,route):
         for i,info in enumerate(parent.infolist()):
             if info.is_dir():continue
+            if ('._' in info.filename or '__MACOSX' in info.filename) and any(
+                    part.startswith('._') or part=='__MACOSX' for part in info.filename.replace('\\','/').split('/')):continue
             ext=Path(info.filename).suffix.lower()
             if ext not in (*LEAVES,'.zip'):continue
             check(cancel)
@@ -160,7 +212,7 @@ def entries(archive,cancel=None,*,metadata=False,counters=None,scratch=None):
     yield from visit(archive,1,0,(stamp,) if stamp else None)
 
 @lru_cache(maxsize=12)
-def _inventory(path,stamp,length,scratch):
+def _inventory(path,stamp,length,ctime,inode,scratch):
     # A normal ZipFile eagerly allocates every ZipInfo, even for preflight.
     # Check only high-count WPK packages before entering the GG reader.
     import wpk_archive
@@ -185,7 +237,7 @@ def last_expansion(path):
 def inventory(path,scratch=None):
     p=Path(path).resolve()
     k=_stamp(p)
-    result=_inventory(p,k[1],k[2],scratch)
+    result=_inventory(*k,scratch)
     with _cache_lock:
         if len(_hints)>12:_hints.clear()
         _hints[k]=result.expanded

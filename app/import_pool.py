@@ -95,6 +95,7 @@ def memory_available():
     return None
 
 def _worker_count(path, limit):
+    if isinstance(path,archive_tree.Folder):return 0
     if limit is not None and limit < 4096:
         return 0
     if Path(path).suffix.lower() != '.zip' or Path(path).stat().st_size < 600_000:

@@ -39,7 +39,7 @@ def _module():
 
 def available(path,limit):
     return (os.environ.get('EUBOULIA_NATIVE_IMPORT','1')!='0' and
-            sys.byteorder=='little' and limit is None and Path(path).suffix.lower() in ('.txt','.zip')
+            sys.byteorder=='little' and limit is None and (isinstance(path,archive_tree.Folder) or Path(path).suffix.lower() in ('.txt','.zip'))
             and _module() is not None)
 
 class PlayerIndex:
@@ -154,6 +154,19 @@ def split(f):
             first=False;carry=buf[end+1:]
 
 def jobs(path,archive,cancel=None):
+    if isinstance(path,archive_tree.Folder):
+        # Queued TXT tasks hold their owner until the last read completes.
+        # A root ZIP is never copied into another ZIP or counted as a child.
+        for item in path.inputs(cancel):
+            ext=item.suffix.lower()
+            if ext=='.csv':
+                import import_pool
+                with item.open('rb') as f:
+                    for items in import_pool._blocks(store._records(f,ext)):yield items,False
+            elif ext=='.zip':
+                yield from jobs(item,zipfile.ZipFile(item),cancel)
+            else:yield from jobs(item,None,cancel)
+        return
     if archive is None:
         with open(path,'rb') as f:yield from split(f)
         return
@@ -244,7 +257,8 @@ class IndexBuild:
             os.environ.get('EUBOULIA_SORT_INDEX','auto')=='0' or
             not available(path,limit)):
             return None
-        if zipfile.is_zipfile(path):
+        if isinstance(path,archive_tree.Folder):expanded=path.expanded
+        elif zipfile.is_zipfile(path):
             with zipfile.ZipFile(path) as z:
                 expanded=archive_tree.workload(z)
         else:expanded=Path(path).stat().st_size
@@ -278,10 +292,11 @@ class IndexBuild:
 
 def parsed(path,source,batch,state,cancel):
     import import_pool
-    archive=zipfile.ZipFile(path) if zipfile.is_zipfile(path) else None
-    if archive is None and Path(path).suffix.lower()=='.zip':raise ValueError('无法读取 ZIP 文件')
+    folder=isinstance(path,archive_tree.Folder)
+    archive=zipfile.ZipFile(path) if not folder and zipfile.is_zipfile(path) else None
+    if not folder and archive is None and Path(path).suffix.lower()=='.zip':raise ValueError('无法读取 ZIP 文件')
     try:
-        expanded=(archive_tree.workload(archive)
+        expanded=(path.expanded if folder else archive_tree.workload(archive)
                   if archive else Path(path).stat().st_size)
         free=import_pool.memory_available()
         n=worker_count(expanded,free)

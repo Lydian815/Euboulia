@@ -74,6 +74,31 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(self.stats['undecodable'], 1)
         self.assertEqual(self.stats['skipped'], 1)
 
+    def test_mac_metadata_in_folders_and_nested_zips(self):
+        metadata = b'AppleDouble, not ZIP data'
+        sub = self.root / 'sub'
+        sub.mkdir()
+        (sub / '._pack.zip').write_bytes(metadata)
+        (sub / '._a.txt').write_bytes(metadata)
+        (sub / '__MACOSX').mkdir()
+        (sub / '__MACOSX' / 'bad.zip').write_bytes(metadata)
+        (sub / 'pack.zip').write_bytes(zipped(('a.txt', b'a')))
+        child = zipped(('dir/._history.txt', metadata), ('dir/._inner.zip', metadata),
+                       (r'dir\__MACOSX\bad.zip', metadata), ('dir/b.txt', b'b'))
+        self.path.write_bytes(zipped(('__MACOSX/bad.zip', metadata), ('._child.zip', metadata),
+                                     ('child.zip', child), ('__MACOSX_notes.txt', b'c')))
+        for preview in (True, False):
+            with self.subTest(preview=preview):
+                rows = list(reader.iter_texts(self.root, None, self.stats, preview=preview))
+                self.assertCountEqual(rows, [('sub/pack.zip!/a.txt', 'a'),
+                                             ('input.zip!/child.zip!/dir/b.txt', 'b'),
+                                             ('input.zip!/__MACOSX_notes.txt', 'c')])
+                self.assertEqual([self.stats[k] for k in ('files', 'archives', 'skipped', 'bytes')],
+                                 [3, 3, 8, 3])
+        (sub / 'broken.zip').write_bytes(metadata)
+        with self.assertRaises(reader.ArchiveError):
+            list(reader.iter_texts(self.root, None, self.stats))
+
     def test_crc_and_actual_size_before_first_yield(self):
         for method in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):
             for name, data in [('bad.txt', b'A' * 40000), ('child.zip', zipped(('a.txt', b'A')))]:

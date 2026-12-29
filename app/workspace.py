@@ -2,9 +2,9 @@
 from contextlib import closing
 from collections import OrderedDict
 from pathlib import Path
-import json,os,re,shutil,sqlite3,threading,time,uuid,zipfile
+import json,os,re,shutil,sqlite3,threading,time,uuid
 import identity_bridge as identity
-import results,stats,store,tempfile
+import results,stats,store,archive_tree
 import maintenance,fast_view,scratch_guard
 from release_info import VERSION
 FORMATS={'workspace':1,'sqlite':1,'query':1,'metrics':1}
@@ -74,21 +74,9 @@ def revision(db,key):
     return version
 
 
-def hand_files(folder):
-    files=[p for p in folder.rglob('*') if p.suffix.lower() in ('.txt','.csv') and p.is_file() and
-           not p.is_symlink() and p.resolve().is_relative_to(folder)]
-    if not files:raise ValueError('文件夹下没有 TXT 或 CSV 手牌。')
-    return sorted(files,key=lambda p:p.as_posix().casefold())
-
-def import_source(db,path,limit,progress,halt,source,home):
-    if not path.is_dir():return store.import_file(db,path,limit,progress,halt.is_set,source)
-    with tempfile.TemporaryDirectory(dir=home,prefix='folder-') as tmp:
-        archive=Path(tmp)/'hands.zip'
-        with zipfile.ZipFile(archive,'w',allowZip64=True) as z:
-            for f in hand_files(path):
-                if halt.is_set():raise InterruptedError()
-                z.write(f,f.relative_to(path).as_posix())
-        return store.import_file(db,archive,limit,progress,halt.is_set,source,filename=path.name)
+def import_source(db,path,limit,progress,halt,source,home,folder=None):
+    if folder is None and path.is_dir():folder=archive_tree.Folder(path,home)
+    return store.import_file(db,folder or path,limit,progress,halt.is_set,source,filename=path.name)
 
 class Stale(ValueError):pass
 
@@ -356,22 +344,22 @@ class Workspace:
     def ensure_free(self):
         if getattr(self,'updating',False):raise ValueError('Installing update…')
         if self.task['state']=='running':raise ValueError('本轮正在写入。请等待完成或取消任务，查询仍可使用。')
-    def preflight(self,body):
+    def preflight(self,body,*,prepared=None):
         path=local_path(body.get('path'))
         source=identity.title(body.get('source','GG'))
         limit=body.get('limit')
-        if limit is not None and (type(limit)!=int or limit<1):raise ValueError('手数上限需为正整数。')
+        if limit is not None and (type(limit)!=int or not 1<=limit<=9007199254740991):raise ValueError('手数上限需为正整数。')
         if self.data['libraries'][self.current].get('multi'):
             import multi_store
             if body.get('native'):raise ValueError('WPK / PokerStars · TXT / ZIP')
             return multi_store.preview(path,body.get('format','all'),limit,self.home)
         details={}
         if path.is_dir():
-            files=hand_files(path)
-            size=sum(f.stat().st_size for f in files)
-            details=dict(handFiles=len(files),directory=True)
+            inv=archive_tree.Folder(path,self.home)
+            if prepared is not None:prepared.append(inv)
+            size=inv.expanded
+            details=dict(handFiles=inv.leaves,directory=True,sourceStamp=inv.source_stamp,archiveCount=inv.archives,archiveDepth=inv.depth)
         elif path.suffix.lower()=='.zip':
-            import archive_tree
             inv=archive_tree.inventory(path,self.home)
             if not inv.files:raise ValueError('ZIP 及其子包里未找到 TXT 或 CSV 手牌文件。')
             size=inv.expanded
@@ -385,8 +373,8 @@ class Workspace:
         estimate=int(min(limit*2400,size) if limit else size)*(2 if compact else 4)+((128)<<20)
         free=shutil.disk_usage(self.home).free
         if details:
-            estimate+=size if path.is_dir() else inv.scratch
-        return dict(freeBytes=free,sizeBytes=size if path.is_dir() else path.stat().st_size,expandedBytes=size,estimatedBytes=estimate,enough=free>=estimate,**details)
+            estimate+=inv.scratch
+        return dict(freeBytes=free,sizeBytes=inv.size if path.is_dir() else path.stat().st_size,expandedBytes=size,estimatedBytes=estimate,enough=free>=estimate,**details)
     def start(self,key,body,prepare_only=False):
         if prepare_only:
             path=self.path(key)
@@ -394,7 +382,10 @@ class Workspace:
                 if not getattr(src,'native_rows',False) or not src.scans or not maintenance.count(src):
                     raise ValueError('当前牌库没有需要补建的压缩手牌。')
         else:
-            info=self.preflight(body)
+            prepared=[]
+            info=self.preflight(body,prepared=prepared)
+            if 'sourceStamp' in body and body['sourceStamp']!=info.get('sourceStamp'):
+                raise ValueError('导入期间源文件发生变化，请重新选择文件夹。')
             path=local_path(body.get('path'))
             source=identity.title(body.get('source','GG'))
             limit=body.get('limit')
@@ -426,7 +417,7 @@ class Workspace:
                     elif db.multi:
                         import multi_store
                         batch=multi_store.write(db,path,limit,progress,self.halt.is_set,body.get('format','all'))
-                    else:batch=import_source(db,path,limit,progress,self.halt,source,self.home)
+                    else:batch=import_source(db,path,limit,progress,self.halt,source,self.home,prepared[0] if prepared else None)
                     state=batch['status']
                     if state=='done' and db.scans and db.native_rows and (prepare_only or batch['added'] or batch.get('duplicates')):
                         duplicate=not prepare_only and not batch['added']

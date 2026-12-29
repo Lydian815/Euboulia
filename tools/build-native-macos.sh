@@ -13,11 +13,14 @@ app=$(cd "$1" && pwd -P)
 work=$(mktemp -d "$app/.native.XXXXXXXX")
 trap 'rm -f "$work"/*.dylib; rmdir "$work"' EXIT
 
-if ! zstd=$(brew --prefix zstd) || [[ ! -f "$zstd/include/zstd.h" ]]; then
+arch=${EUBOULIA_MAC_ARCH:-$(uname -m)}
+if [[ -n "${EUBOULIA_ZSTD_PREFIX:-}" ]]; then
+    zstd=$EUBOULIA_ZSTD_PREFIX
+elif ! zstd=$(brew --prefix zstd) || [[ ! -f "$zstd/include/zstd.h" ]]; then
     brew install zstd
     zstd=$(brew --prefix zstd)
 fi
-flags=(-O2 -fPIC -fvisibility=hidden -ffp-contract=off -isysroot "$sdk" -I"$zstd/include")
+flags=(-arch "$arch" -O2 -fPIC -fvisibility=hidden -ffp-contract=off -isysroot "$sdk" -I"$zstd/include")
 # SQLite resolves its extension API from the calling connection. Do not
 # link a second SQLite library or assume Python uses the system SQLite.
 # Apple's SDK header may disable the extension API macros entirely.
@@ -47,7 +50,7 @@ build() {
         cc=clang++
         standard=c++17
     fi
-    printf 'Building %s (%s)\n' "$name" "$(uname -m)"
+    printf 'Building %s (%s)\n' "$name" "$arch"
     xcrun --sdk macosx "$cc" -std="$standard" "${flags[@]}" -dynamiclib \
         -install_name "@rpath/$name.dylib" -Wl,-dead_strip \
         "$root/src/$file" "$@" -o "$output"

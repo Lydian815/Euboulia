@@ -198,10 +198,10 @@ export function library(){
  <p>${ixText('选择 TXT、ZIP 或文件夹，可混合读取 PKNG、PMS 和 PokerStars。按平台和牌号去重，保留原始币种，合计统一用 BB。','Choose TXT, ZIP or a folder. PKNG, PMS and PokerStars can share this library. Duplicates are checked by room and hand ID. Totals use BB.')}</p>
  <small>${ixText('1/2/4 桌按 2 元为 1 BB，抓盲 ST 为 2 BB，不算主动入池。多视角牌谱请在盈利概览指定 Hero。','At 1/2/4, BB = 2 and ST = 2 BB. Posting a straddle never counts as VPIP. Set Hero in Overview for shared histories.')}</small>
  <div class="row"><label>${ixText('牌谱格式','Format')}<select id="cash-format"><option value="all">${ixText('自动识别全部','Auto · all rooms')}</option><option value="PKNG">WPK · PKNG</option><option value="PMS">PMS</option><option value="PokerStars">PokerStars · Zoom / Cash</option></select></label><label>${tr("最多读取手数")}<input type="number" min="1" id="limit" placeholder="${tr("不限")}"></label></div>
- ${repairPanel()}`:` <hr><h3>${tr("导入本地手牌")}</h3><p>${tr("可直接选择文件夹递归导入 TXT、CSV。单文件支持 GG Poker Hand 格式的 TXT、UTF-8 CSV 或多层 ZIP。选择最外层 ZIP 即可，软件会自动读取各层手牌并去重，保留源文件。CSV 每行一手，raw 为完整牌谱，account_ids 为可选的座位与稳定账号 JSON 映射。")}</p>
+ ${repairPanel()}`:` <hr><h3>${tr("导入本地手牌")}</h3><p>${tr("GG 可选单个文件，也可选文件夹批量导入多个 ZIP。软件会递归读取子文件夹和嵌套 ZIP 中的 GG Poker Hand 格式 TXT、UTF-8 CSV，自动去重并保留原文件。CSV 每行一手，raw 列须含完整牌谱，account_ids 可选填座位与账号的 JSON 映射。RAR 请先解压。")}</p>
  <div class="row"><label>${tr("来源名称")}<input id="source-name" value="GG"></label><label>${tr("最多读取手数")}<input type="number" min="1" id="limit" placeholder="${tr("不限")}"></label></div>
  <small>${tr("同来源的精确标签共用统计。请为不同来源指定不同名称。导入期间保留已发布数据，取消后可从头重试。")}</small>`}
- <div class="row"><input id="file-path" placeholder="${tr("本机文件的完整路径")}">${btn('browse',tr("选择文件"),'file')}${btn('browse',tr("选择文件夹"),'folder')}</div>
+ <div class="row"><input id="file-path" placeholder="${tr("文件或文件夹的完整路径")}">${btn('browse',tr("选择文件"),'file')}${btn('browse',tr("选择文件夹"),'folder')}</div>
  <details><summary>${ixText('旧试用库 · 单独查看','Earlier preview library')}</summary>${btn('wpk',ixText('打开原试用库','Open preview library'))}</details>
  ${btn('start-job',tr("开始导入"),'','btn solid')}
  ${m.formats?.sqlite===3 && m.hands?btn('prepare-stats',tr("补建统计索引")):''}
@@ -252,23 +252,37 @@ export async function taskAction(a,v,b){
  if(!Object.values(body)[0])return toast(tr("请先填写名称或路径"))
  await api(op,body);if(a==='switch')sessionStorage.setItem('curve-default','1');return location.reload()}
  case 'browse':{b.disabled=true;const p=top();try{const r=await api('pick',{kind:v});if(r.path)$('#file-path',p).value=r.path}finally{b.disabled=false}return}
- case 'confirm-import':{const {op,body}=top().confirmed;b.disabled=true;try{const next=await api(op,body);close();watch(next)}finally{b.disabled=false}return}
+ case 'confirm-import':{
+ const panel=top(),{op,body}=panel.confirmed
+ b.disabled=true
+ try{
+ const next=await api(op,body)
+ if(top()===panel)close()
+ watch(next)
+ }finally{b.disabled=false}return}
  case 'start-job':{
- const path=val('file-path'),source=S.meta.multi?val('cash-format'):val('source-name'),limit=+val('limit')
- if(!path||!source)return toast(tr("请填写文件路径和来源"))
- if(limit<0||!Number.isInteger(limit))return toast(tr("读取上限应为正整数，留空则不限"))
- const body={path,source,format:S.meta.multi?source:undefined,limit:limit||undefined}
+ const panel=top(),multi=S.meta.multi
+ const path=val('file-path'),source=multi?val('cash-format'):val('source-name')
+ if(!path||!source)return toast(tr("请填写文件或文件夹路径和来源"))
+ const field=$('#limit',panel),raw=field.value.trim()
+ const limit=raw===''?undefined:Number(raw)
+ if(field.validity.badInput||limit!==undefined&&(!/^\d+$/.test(raw)||!Number.isSafeInteger(limit)||limit<1)){
+  field.focus()
+  return toast(tr("读取上限应为正整数，留空则不限"))
+ }
+ const body={path,source,format:multi?source:undefined,limit}
  b.disabled=true
  try{
  const check=await api('preflight',body)
+ if(top()!==panel)return
  const size=n=>fmt(n/1048576,2)+' MB'
  const p=dialog(tr("导入前检查"),`<div class="fields"><h3>${tr("导入至")} ${esc(libraryLabel(S.meta.name))}</h3><p>${esc(path)}</p><small>${tr("来源")} ${esc(source)} · ${limit?`${tr("最多")} `+fmt(limit)+` ${tr("手")}`:tr("读取全部")}</small>
  ${check.sample?`<div class="notice"><b>${ixText('试读','Sample')} · ${fmt(check.sample.selected)}</b><br>PKNG ${fmt(check.sample.wpk)}　PMS ${fmt(check.sample.pms)}　PokerStars ${fmt(check.sample.stars)} · ${ixText('通过','Valid')} ${fmt(check.sample.valid)}<br><small>${ixText('仅试读开头。文件夹与压缩包的空间估算可能偏低，写入时会检查磁盘。','Sample only. Folder and archive sizes may be underestimated. Space is monitored during import.')}</small></div>`:''}
- ${check.directory?`<small>${tr("共")} `+fmt(check.handFiles)+` ${tr("个手牌文件")}</small>`:''}
- ${check.archiveCount?`<small>${tr("共")} ${fmt(check.archiveCount)} ${tr("个 ZIP · 最深")} ${check.archiveDepth} ${tr("层 ·")} ${fmt(check.handFiles)} ${tr("个手牌文件 · 展开")} ${size(check.expandedBytes)}</small>`:''}
+ ${check.archiveCount>0?`<div class="notice"><b>${ixText('ZIP（含嵌套）','ZIPs including nested archives')} ${fmt(check.archiveCount)}</b> · ${ixText('最大层数','Max depth')} ${fmt(check.archiveDepth)}<br>${ixText('手牌文件','Hand history files')} ${fmt(check.handFiles)} · ${ixText('展开后','Expanded')} ${size(check.expandedBytes)}</div>`:
+ check.directory?`<small>${tr("共")} ${fmt(check.handFiles)} ${tr("个手牌文件")}</small>`:''}
  ${note(`${tr("源文件")} ${size(check.sizeBytes)}<br>${tr("预计临时及新增占用")} ${size(check.estimatedBytes)}<br>${tr("可用空间")} ${size(check.freeBytes)}`)}
  <p>${check.enough?tr("空间估算通过，导入期间请保留源文件。"):`${tr("可用空间不足，预计还差")} `+size(check.estimatedBytes-check.freeBytes)+(english?'.':'。')}</p></div>`,btn('close',tr("返回"))+(check.enough?btn('confirm-import',tr("确认开始"),'','btn solid'):''))
- p.confirmed={op:'import',body}
+ p.confirmed={op:'import',body:!multi&&check.sourceStamp!=null?{...body,sourceStamp:check.sourceStamp}:body}
  }finally{b.disabled=false}return}
  case 'quick-build':{
   b.disabled=true

@@ -224,7 +224,7 @@ export async function render(){
  try{
 
  if(S.page==='/research/lines')await renderAnalysis(ctx)
- else if(!S.meta.hands)root.innerHTML=`<section class="start-screen"><span class="edition">${brand}</span><h1>${tr("导入第一批手牌")}</h1><p>${S.meta.multi?(english?'Choose a WPK, PMS or PokerStars cash history. You can also import a folder or ZIP.':'选择 WPK、PMS 或 PokerStars 现金桌牌谱，支持文件夹和 ZIP。'):(english?'Import GG cash hands here. Create a separate WPK / PokerStars library for other rooms.':'当前牌库支持 GG 现金桌。在牌库管理中可另建 WPK / PokerStars 库。')}</p>${btn('library',tr("打开牌库管理与导入"),'','btn solid')}<small>${S.meta.multi?'WPK · PKNG / PMS · PokerStars · TXT / ZIP':tr("支持 TXT、ZIP 和含 raw 列的 CSV")}</small></section>`
+ else if(!S.meta.hands)root.innerHTML=`<section class="start-screen"><span class="edition">${brand}</span><h1>${tr("导入第一批手牌")}</h1><p>${S.meta.multi?(english?'Choose a WPK, PMS or PokerStars cash history. You can also import a folder or ZIP.':'选择 WPK、PMS 或 PokerStars 现金桌牌谱，支持文件夹和 ZIP。'):(english?'Import GG cash hands here. Create a separate WPK / PokerStars library for other rooms.':'当前牌库支持 GG 现金桌。在牌库管理中可另建 WPK / PokerStars 库。')}</p>${btn('library',tr("打开牌库管理与导入"),'','btn solid')}<small>${S.meta.multi?'WPK · PKNG / PMS · PokerStars · TXT / ZIP':tr("支持 TXT、含 raw 列的 CSV 和 ZIP，也可批量导入文件夹中的多个 ZIP")}</small></section>`
  else if(S.page==='/players')await players(ctx)
  else await showResults(ctx)
  if(!signal.aborted)root.scrollTop=S.scroll[S.page]||0

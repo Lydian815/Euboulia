@@ -18,7 +18,7 @@ Quit Euboulia before backing up ~/Library/Application Support/Euboulia. On macOS
 
 1. Extract `Euboulia-Win64.zip` into a writable folder and run `Euboulia.exe`. Microsoft Edge WebView2 Runtime is required.
 2. The first launch opens a five-step guide in English. Use **Next**, the chapter list or the arrow keys. Press Esc to dismiss it. Reopen **Getting started** above **Libraries & Import** at any time.
-3. Select **Libraries & Import** to load a folder of TXT files, a ZIP archive or a UTF-8 CSV with one complete hand per row in the `raw` column.
+3. Select **Libraries & Import** to load a GG folder or a single file. Folders can contain just ZIPs. All subfolders, nested ZIPs, TXT files and UTF-8 CSV files with a full hand in each `raw` cell are read in one batch. Extract RAR files first.
 4. Select **Player Stats Popup** to review the current filters, or click a name in **Players & Groups** to open an individual report.
 
 Choose **简体中文** in the guide or change **Settings → Interface language**. The preference applies to all libraries. Back up the entire `local` directory with the app closed. Keep that directory private.
@@ -98,7 +98,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 **Windows 安装**　将 `Euboulia-Win64.zip` 完整解压到有写入权限的目录，双击 `Euboulia.exe`。系统需要 Microsoft Edge WebView2 运行时。应用使用本机回环地址，牌库、缓存和窗口配置保存在同级 `local` 文件夹。备份时请退出应用再复制整个文件夹。请勿将使用过的目录当作安装包分发。
 
-进入「牌库管理与导入」，选择文件或目录，检查来源名称后开始导入。普通 GG 库支持 GG 英文 `Poker Hand #` 格式的无限注德州扑克现金桌牌谱。目录递归读取 TXT 和 CSV，也可以直接选择单个 ZIP 或嵌套 ZIP。CSV 使用 UTF-8，每行的 `raw` 存放整手原文，`account_ids` 可选。来源名称只用于区分数据，修改名称不会转换牌谱格式。
+进入「牌库管理与导入」，选择文件或目录，检查来源名称后开始导入。普通 GG 库支持 GG 英文 `Poker Hand #` 格式的无限注德州扑克现金桌牌谱。文件夹里只有多个 ZIP 也可以直接导入。系统会递归读取子目录、嵌套 ZIP、TXT 和 CSV，整批共用一个手数上限。RAR 需先解压。CSV 使用 UTF-8，每行的 `raw` 存放整手原文，`account_ids` 可选。来源名称只用于区分数据，修改名称不会转换牌谱格式。
 
 左侧点击「玩家统计 Popup」打开独立统计页，可直接切换 Hero、全体合计、分组合计或搜索玩家。日期和牌局筛选与盈利概览共用。
 
