@@ -11,11 +11,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
-            arch: arm64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             arch: x86_64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             arch: arm64
             variant: -cross
     runs-on: ${{ matrix.runner }}
@@ -23,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: b110336a2d2374b989c7d0b1c332b84484df70a7
           persist-credentials: false
       - name: Build and verify Mac bundle
         env:
