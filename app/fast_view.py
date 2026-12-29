@@ -7,7 +7,7 @@ from __future__ import annotations
 import ctypes as C, hashlib, json, mmap, os, shutil, sqlite3, struct, sys, threading, time, uuid
 from pathlib import Path
 from contextlib import closing,ExitStack,contextmanager
-from concurrent.futures import ThreadPoolExecutor,ProcessPoolExecutor
+from concurrent.futures import ThreadPoolExecutor
 from collections import deque
 from functools import lru_cache
 from datetime import datetime
@@ -94,114 +94,81 @@ def spans(db):
     return {k:(a,b,n) for k,a,b,n in db.execute(
         'SELECT batch_id,min(id),max(id),sum(n) FROM main.packs GROUP BY batch_id')}
 
-def _patch_batch(task):
-    # One independent read transaction per range in the app process pool.
-    from contextlib import closing
-    import store
-    path,lo,hi=task
-    with closing(store.connect(Path(path).as_uri()+'?mode=ro',uri=True)) as db:
-        out=[]
-        for k,f,t in db.execute("SELECT id,fact,tape FROM main.packs WHERE id BETWEEN ? AND ? ORDER BY id",(lo,hi)):
-            def restore(j):return db.execute("SELECT eu_raw(?,'EV')",(k*512+j,)).fetchone()[0]
-            out.append((allin.key(f,t),allin.pack_patch(allin.sparse(f,t,restore))))
-        return out
-
 def plan():
     cpu=max(1,(getattr(os,'process_cpu_count',os.cpu_count)() or 1)-1)
     free=import_pool.memory_available() or (768<<20)
     return cpu,free
 
-def _equity_pool(workers):
-    # Check IPC before consuming a range. A restricted desktop can deny
-    # Windows named pipes even when the database is fully writable.
-    pool=None
-    try:
-        pool=ProcessPoolExecutor(workers)
-        pool.submit(int,0).result()
-        return pool
-    except (OSError,RuntimeError,ImportError):
-        if pool is not None:pool.shutdown(wait=True,cancel_futures=True)
-        return ThreadPoolExecutor(min(4,workers),thread_name_prefix='equity')
+def _ev_rows(db,rows,count,bid,cache,stop,notify):
+    """Parallelize independent immutable packs, keeping SQLite on its owner thread.
 
-def warm_ev(db,limits,selected,stop,notify):
-    # Use processes only for the CPU-heavy new packs, never rewrite source EV.
-    path=filename(db);cpu,free=plan()
-    workers=max(1,min(16,cpu,free//(320<<20)))
-    steps=[(str(path),i,min(i+255,limits[k][1])) for k in selected for i in range(limits[k][0],limits[k][1]+1,256)]
-    if not steps:return
-    t=time.perf_counter()
-    with ExitStack() as ctx:
-        cache=ctx.enter_context(closing(allin.open_cache(path.parent/'ev-v1.cache')))
-        pool=ctx.enter_context(_equity_pool(workers)) if workers>1 and len(steps)>3 else None
-        if pool:ctx.callback(pool.shutdown,wait=True,cancel_futures=True)
-        pending=deque()
-        try:
-            for i,task in enumerate(steps):
-                check(stop)
-                if pool:
-                    while len(pending)<min(workers*2,len(steps)-i):
-                        pending.append(pool.submit(_patch_batch,steps[i+len(pending)]))
-                    pairs=pending.popleft().result()
-                else:pairs=_patch_batch(task)
-                cache.executemany('INSERT OR REPLACE INTO ev VALUES(?,?)',pairs)
-                if i%20==0:
-                    cache.commit()
-                    notify(dict(read=i+1,total=len(steps),seconds=round(time.perf_counter()-t,1),message='正在核算 All-in EV…'))
-            cache.commit()
-        finally:
-            for task in pending:task.cancel()
-    return round(time.perf_counter()-t,4)
-
-class OverlapEV:
-    """Keep a bounded read-ahead of solved packs in front of the ordered reader.
-
-    Separate read transactions see the already published library. Validate
-    every pair of compressed columns before applying a result. Old batches
-    still use their persisted cache and never enter the process pool.
+    Equity enumeration runs in ctypes without the GIL. Workers never touch the
+    workspace connection, even if the user cancels and immediately reopens it.
+    Memory and the queue are bounded independently of the library size.
     """
-    def __init__(self,stack,db,limits,selected,workers,stop):
-        path=filename(db)
-        self.stop=stop
-        self.db=stack.enter_context(closing(allin.open_cache(path.parent/'ev-v1.cache')))
-        self.db.execute('PRAGMA cache_size=-32768')
-        self.steps=iter((str(path),lo,min(lo+127,limits[k][1])) for k in selected
-                        for lo in range(limits[k][0],limits[k][1]+1,128))
-        self.limit=workers*2
-        self.pool=_equity_pool(workers)
-        stack.callback(self.pool.shutdown,wait=True,cancel_futures=True)
-        self.queue=deque()
-        self.items=deque()
-        self.done=0
-        self.fill()
-    def fill(self):
-        while len(self.queue)<self.limit:
-            step=next(self.steps,None)
-            if not step:break
-            self.queue.append(self.pool.submit(_patch_batch,step))
-    def take(self,f,t):
-        while not self.items:
-            check(self.stop)
-            if not self.queue:raise BadCache('全下 EV 记录不足。')
-            self.items.extend(self.queue.popleft().result())
-            self.fill()
-            if not self.items:continue
-            # Batch writes are independent of the subsequent chart. Release
-            # the cache writer between small groups of ranges.
-            self.db.executemany('INSERT OR REPLACE INTO ev VALUES(?,?)',self.items)
-            self.done+=1
-            if self.done%12==0:self.db.commit()
-        key,value=self.items.popleft()
-        if allin.key(f,t)!=key:raise BadCache('全下 EV 与手牌原文不一致。')
-        patch=allin.unpack_patch(value)
-        if patch is None:raise BadCache('全下 EV 校验错误。')
-        return patch
-    def finish(self):
-        while self.queue:
-            check(self.stop)
-            if self.queue.popleft().result():raise BadCache('全下 EV 记录过多。')
-            self.fill()
-        if self.items:raise BadCache('全下 EV 尾部不匹配。')
-        self.db.commit()
+    cpu,free=plan()
+    workers=max(1,min(16,cpu,free//(128<<20),(count+511)//512))
+    budget=min(96<<20,max(8<<20,free//24))
+    pending=deque()
+    abort=threading.Event()
+    pool=ThreadPoolExecutor(workers,thread_name_prefix='equity')
+    done=queued=0
+    start=last=time.monotonic()
+    def report(force=False):
+        nonlocal last
+        now=time.monotonic()
+        if force or now-last>=.35:
+            last=now
+            notify(dict(read=done,total=count,batch=bid,workers=workers,
+                        seconds=round(now-start,1),message='正在核算 All-in EV…'))
+    def solve(f,t):
+        try:return allin.sparse(f,t,stop=abort.is_set)
+        except UnicodeDecodeError:return None  # compact template, restore on owner
+    def take():
+        nonlocal done,queued
+        row,stamp,patch,future,weight=pending.popleft()
+        check(stop)
+        if future is not None:
+            since=time.monotonic()
+            while not future.done():
+                check(stop)
+                try:future.result(timeout=.2)
+                except TimeoutError:
+                    report()
+                    # Never wait indefinitely on a failed native dependency.
+                    if time.monotonic()-since>300:
+                        raise TimeoutError('All-in EV pack timed out. Rebuild the stats index to retry.')
+            patch=future.result()
+            if patch is None:
+                def restore(j):return db.execute("SELECT eu_raw(?,'EV')",(row[0]*512+j,)).fetchone()[0]
+                patch=allin.sparse(row[2],row[3],restore,stop=stop)
+            if cache is not None:
+                cache.execute('INSERT OR REPLACE INTO ev VALUES(?,?)',(stamp,allin.pack_patch(patch)))
+                if cache.total_changes%64==0:cache.commit()
+        queued-=weight
+        done+=row[1]
+        report(done==count)
+        return row,patch
+    try:
+        report(True)
+        for row in rows:
+            check(stop)
+            f,t=row[2:4]
+            patch=stamp=future=None
+            if cache is not None:
+                stamp=allin.key(f,t)
+                hit=cache.execute('SELECT v FROM ev WHERE k=?',(stamp,)).fetchone()
+                if hit:patch=allin.unpack_patch(hit[0])
+            if patch is None:future=pool.submit(solve,f,t)
+            weight=len(f)+len(t)+len(row[4] or b'')
+            pending.append((row,stamp,patch,future,weight))
+            queued+=weight
+            while pending and (len(pending)>=workers*3 or queued>=budget):yield take()
+        while pending:yield take()
+    finally:
+        abort.set()
+        pool.shutdown(wait=False,cancel_futures=True)
+        if cache is not None:cache.commit()
 
 def encode(task):
     data,keys=task
@@ -210,7 +177,7 @@ def encode(task):
     try:return C.string_at(ptr,size.value)
     finally:engine().eq_free(ptr)
 
-def batches(db,bid,lo,hi,cache,stop,observe=None):
+def batches(db,bid,lo,hi,cache,stop,count,notify,observe=None):
     fmt=struct.Struct('<8I')
     data=bytearray();nrows=low=high=0
     def emit():
@@ -222,7 +189,8 @@ def batches(db,bid,lo,hi,cache,stop,observe=None):
         return bytes(data),keys
     sql="""SELECT p.id,p.n,p.fact,p.tape,p.actions,s.base,s.ids,s.marks FROM main.packs p
         JOIN main.scans s ON s.pack=p.id WHERE p.id BETWEEN ? AND ? AND p.batch_id=? ORDER BY p.id"""
-    for k,n,f,t,a,base,ids,m in db.execute(sql,(lo,hi,bid)):
+    rows=db.execute(sql,(lo,hi,bid))
+    for (k,n,f,t,a,base,ids,m),patch in _ev_rows(db,rows,count,bid,cache,stop,notify):
         check(stop)
         if nrows>=16384 or len(data)>12<<20:
             yield emit()
@@ -235,14 +203,6 @@ def batches(db,bid,lo,hi,cache,stop,observe=None):
         if start<=high or end<start:raise Unsupported('旧库需要使用按手号查询。')
         if not low:low=start
         high=end
-        patch=None
-        if isinstance(cache,OverlapEV):patch=cache.take(f,t)
-        elif cache is not None:
-            row=cache.execute('SELECT v FROM ev WHERE k=?',(allin.key(f,t),)).fetchone()
-            if row:patch=allin.unpack_patch(row[0])
-        if patch is None:
-            def restore(j):return db.execute("SELECT eu_raw(?,'EV')",(k*512+j,)).fetchone()[0]
-            patch=allin.sparse(f,t,restore)
         data.extend(fmt.pack(n,k,base,len(f),len(ids),len(patch),len(a),len(t)))
         for col in (f,ids,patch,a,m,t):data.extend(col)
         nrows+=n
@@ -259,7 +219,7 @@ def _create(db,folder,key,spec,limits,cache,stop,notify,budget=None,observe=None
     desc=tmp.with_suffix('.json.part')
     lib=engine()
     cpu,free=plan()
-    workers=max(1,min(cpu,12,free//(232<<20),1+count//100000))
+    workers=max(1,min(cpu,12,free//(232<<20),1+count//40000))
     cap=min(6000000,free//1200,max(200000,count//2))
     pcap=min(3000000,free//1100)
     done=seats=blocks=0
@@ -274,7 +234,8 @@ def _create(db,folder,key,spec,limits,cache,stop,notify,budget=None,observe=None
         if budget is not None and f.tell()+4096>budget:raise OSError('已达到可选索引空间预算。')
         if not blocks%32:
             if shutil.disk_usage(folder).free<(256<<20):raise OSError('临时磁盘空间不足。')
-            notify(dict(read=done,total=count,batch=bid,seconds=round(time.perf_counter()-start,1),message='正在生成位置与曲线索引…'))
+        if done==count:
+            notify(dict(read=done,total=count,batch=bid,workers=workers,seconds=round(time.perf_counter()-start,1),message='正在生成位置与曲线索引…'))
     lease=desc_lease=None
     roll=checked(lib.eq_roll(cap,pcap))
     try:
@@ -283,7 +244,7 @@ def _create(db,folder,key,spec,limits,cache,stop,notify,budget=None,observe=None
             with tmp.open('xb',buffering=1<<20) as f:
                 lease=scratch_guard.start(tmp)
                 q=deque()
-                for task in batches(db,bid,lo,hi,cache,stop,observe):
+                for task in batches(db,bid,lo,hi,cache,stop,count,notify,observe):
                     q.append(pool.submit(encode,task))
                     if len(q)>=workers+1:consume(f,q.popleft())
                 while q:consume(f,q.popleft())
@@ -314,7 +275,7 @@ def _create(db,folder,key,spec,limits,cache,stop,notify,budget=None,observe=None
             scratch_guard.finish(desc_lease)
             scratch_guard.finish(lease)
 
-def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),byte_budget=None,observe=None):
+def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),byte_budget=None,observe=None,upgrade_lines=False):
     if not (getattr(db,'native_rows',False) and db.scans and db.speed and sys.byteorder=='little'):
         raise Unsupported('旧库继续使用原有读取器。')
     key=filename(db).stem
@@ -323,7 +284,7 @@ def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),by
     folder.mkdir(parents=True,exist_ok=True)
     specs=stamp(db)
     found={s[0]:(None if force else header(folder,key,s)) for s in specs}
-    missing=[s for s in specs if not (found[s[0]] or {}).get("lineEvents")]
+    missing=[s for s in specs if not found[s[0]] or (upgrade_lines and not found[s[0]].get("lineEvents"))]
     if not missing:
         if os.environ.get('EUBOULIA_FAST_VIEW','1')=='0' or view(db) is not None:return found
         missing=list(specs)
@@ -332,17 +293,14 @@ def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),by
     if any(paths(folder,key,bid)[0].is_file() for bid,_,_ in missing):release()
     start=time.perf_counter()
     limits=spans(db)
-    selected=[s[0] for s in missing if s[0] in warm_ids]
-    cpu,free=plan()
-    workers=min(12,(cpu+1)//2,free//(512<<20),sum(limits[k][2] for k in selected)//100000)
-    stream=bool(selected) and workers>=2 and os.environ.get('EUBOULIA_STREAM_EV','1')!='0'
-    if selected and not stream:warm_ev(db,limits,selected,stop,notify)
+    # Use the same parallel path on import and rebuild. Reuse verified patches.
     with ExitStack() as ctx:
-        cache=None;ev=filename(db).parent/'ev-v1.cache'
-        pipeline=None
-        if ev.is_file() and (not stream or len(selected)!=len(missing)):
-            cache=ctx.enter_context(closing(sqlite3.connect(ev.as_uri()+'?mode=ro',uri=True,timeout=3)))
-            cache.execute('PRAGMA cache_size=-98304')
+        cache=None
+        try:
+            cache=ctx.enter_context(closing(allin.open_cache(filename(db).parent/'ev-v1.cache')))
+            cache.execute('PRAGMA cache_size=-32768')
+        except sqlite3.Error:
+            cache=None
         for spec in missing:
             bid,count,_=spec
             check(stop)
@@ -352,14 +310,9 @@ def build(db,stop=lambda:False,notify=lambda _:None,*,force=False,warm_ids=(),by
                 prev=paths(folder,key,bid)[0]
                 if prev.is_file():byte_budget+=prev.stat().st_size
                 if byte_budget<count*128:raise OSError('查询缓存空间预算不足。')
-            active=cache
-            if stream and bid in selected:
-                if pipeline is None:pipeline=OverlapEV(ctx,db,limits,selected,workers,stop)
-                active=pipeline
-            found[bid]=_create(db,folder,key,spec,limits,active,stop,notify,byte_budget,observe)
+            found[bid]=_create(db,folder,key,spec,limits,cache,stop,notify,byte_budget,observe)
             if byte_budget is not None:byte_budget-=found[bid]['bytes']+4096
             notify(dict(read=count,total=count,batch=bid,seconds=round(time.perf_counter()-start,1),message='本批查询索引已核对。'))
-        if pipeline:pipeline.finish()
     return found
 
 
@@ -418,13 +371,14 @@ class View:
 def _open(records):return View(records)
 def release():
     _open.cache_clear()
+    if 'quick_index' in sys.modules:sys.modules['quick_index']._maps.cache_clear()
 def discard(folder,key):
     release()
     folder=Path(folder)
     if not folder.is_dir() or folder.resolve()!=folder.absolute() or not key or not all(c.isalnum() or c in '-_' for c in key):return
     for file in folder.glob(key+'.*.eq4*'):
         parts=file.name.split('.')
-        if parts[0]!=key or not parts[1].isdecimal() or parts[2:] not in (['eq4'],['eq4','json']):continue
+        if parts[0]!=key or not parts[1].isdecimal() or parts[2:] not in (['eq4'],['eq4','json'],['eq4','qf']):continue
         if file.is_file() and not file.is_symlink() and file.resolve().parent==folder:
             try:file.unlink()
             except OSError:pass

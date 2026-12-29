@@ -21,3 +21,4 @@
 *.share2
 *.dpapi
 .env*
+*.eq4.qf

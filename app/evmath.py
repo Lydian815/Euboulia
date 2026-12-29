@@ -42,16 +42,20 @@ def pre(key):
         x=lookup().get(key)
         if x:return x
     return exact(key,len(key)//2)
+@lru_cache(maxsize=8192)
+def dead_equity(hands,board,dead):
+    # Side-pot runouts also depend on excluded cards. Do not key on live hands alone.
+    data=bytes(c for h in hands for c in h)+bytes(board)+bytes(dead)
+    fn=ctypes.CDLL(str(DIR/'euequity.dll')).eu_dead
+    fn.argtypes=engine().argtypes+[ctypes.c_int]
+    fn.restype=ctypes.c_int
+    out=(ctypes.c_double*len(hands))()
+    if not fn(len(hands),len(board),data,out,len(dead)):raise ValueError('无效边池')
+    return tuple(out)
+
 def equity(hands,board,dead=()):
     if not 2<=len(hands)<=9 or any(len(h)!=2 for h in hands):raise ValueError('底牌不完整')
-    if dead:
-        data=bytes(c for h in hands for c in h)+bytes(board)+bytes(dead)
-        fn=ctypes.CDLL(str(DIR/'euequity.dll')).eu_dead
-        fn.argtypes=engine().argtypes+[ctypes.c_int]
-        fn.restype=ctypes.c_int
-        out=(ctypes.c_double*len(hands))()
-        if not fn(len(hands),len(board),data,out,len(dead)):raise ValueError('无效边池')
-        return tuple(out)
+    if dead:return dead_equity(tuple(map(tuple,hands)),tuple(board),tuple(sorted(dead)))
     if board:return exact(bytes(c for h in hands for c in h)+bytes(board),len(hands))
     key,order=canonical(hands)
     scores=pre(key)

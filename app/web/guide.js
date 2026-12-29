@@ -98,7 +98,7 @@ const tour=[
   '收藏关键手牌，之后可以只看收藏。','Star interesting hands and filter to favorites later.'],
  ['settings','/hands','导出与备份','Export & backup','留好牌库，随时回来复盘','Keep your data and return to review',
   '在手牌记录里核对范围后导出。导出的记录可能含有牌号和玩家名，分享前请检查。','Check the sample before exporting hands. Review exports for player names and hand IDs before sharing.',
-  '左下角「设置」切换中英文。「使用教程」可以重看两段教学。更新软件时先退出，备份整个 local 文件夹。','Switch languages in Settings. Reopen either part from Getting started. Before updating, quit and back up the entire local folder.',
+  '左下角「设置」切换中英文。在「检查更新」可关闭每日检查。升级前备份整个 local 文件夹。旧库可在导入页补建快捷索引。','Switch languages in Settings. Disable daily checks in Check for updates. Back up local before upgrading. For older libraries, build the quick index in Libraries & Import.',
   '导出结果不能替代完整牌库备份。','Keep a full library backup in addition to exports.']
 ].map(([icon,route,zh,en,a,b,c,d,e,f,g,h,mode])=>({icon,route,label:pick(zh,en),title:pick(a,b),text:pick(c,d),action:pick(e,f),note:pick(g,h),mode}))
 const guideKey='guide-step'

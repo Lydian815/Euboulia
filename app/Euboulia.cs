@@ -16,11 +16,11 @@ using System.Reflection;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Euboulia")]
-[assembly: AssemblyDescription("Euboulia · 1.0.1")]
+[assembly: AssemblyDescription("Euboulia · 1.0.2")]
 [assembly: AssemblyProduct("Euboulia")]
-[assembly: AssemblyVersion("1.0.1.0")]
-[assembly: AssemblyFileVersion("1.0.1.0")]
-[assembly: AssemblyInformationalVersion("1.0.1")]
+[assembly: AssemblyVersion("1.0.2.0")]
+[assembly: AssemblyFileVersion("1.0.2.0")]
+[assembly: AssemblyInformationalVersion("1.0.2")]
 
 namespace Euboulia {
     [DataContract]
@@ -39,7 +39,7 @@ namespace Euboulia {
         }
         internal static string Pick(string zh,string en){return English?en:zh;}
         internal static string Name {get{return Pick("Euboulia · 良谋","Euboulia");}}
-        internal static string Title {get{return Name+" · 1.0.1";}}
+        internal static string Title {get{return Name+" · 1.0.2";}}
     }
 
     internal sealed class LocalService : IDisposable {
@@ -80,6 +80,7 @@ namespace Euboulia {
                 if (!String.IsNullOrWhiteSpace(args.Data))
                     reason=args.Data.Substring(0,Math.Min(args.Data.Length,300));
             };
+            python.StartInfo.EnvironmentVariables["EUBOULIA_DESKTOP_UPDATES"]="1";
             started=python.Start();
             if (!started) throw new InvalidOperationException(Ui.Pick("无法启动本机服务。","Could not start the local service."));
             python.BeginErrorReadLine();
@@ -120,6 +121,7 @@ namespace Euboulia {
             if (python.ExitCode!=0) throw new InvalidOperationException(reason ?? Ui.Pick("本机服务意外停止。","The local service stopped unexpectedly."));
             return true;
         }
+        internal bool Installing() {return Read("update-state",3000).State=="installing";}
         internal bool Busy() {
             var job=Read("job",3000);
             if(job==null || String.IsNullOrEmpty(job.State)) throw new InvalidDataException();
@@ -202,6 +204,13 @@ namespace Euboulia {
                 core.Profile.PreferredColorScheme=CoreWebView2PreferredColorScheme.Light;
                 core.NavigationStarting+=delegate(object s,CoreWebView2NavigationStartingEventArgs e){
                     if(!e.Uri.StartsWith(service.Url,StringComparison.Ordinal)) e.Cancel=true;
+                };
+                core.WebMessageReceived+=delegate(object s,CoreWebView2WebMessageReceivedEventArgs e){
+                    if(test||closing||!owned||!e.Source.StartsWith(service.Url,StringComparison.Ordinal))return;
+                    try{
+                        if(e.WebMessageAsJson=="\"euboulia:update\"" && service.Installing())
+                            BeginInvoke(new Action(Close));
+                    }catch(Exception){}
                 };
                 core.DownloadStarting+=Save;
                 core.NavigationCompleted+=Loaded;

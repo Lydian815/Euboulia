@@ -98,6 +98,9 @@ def run(folder):
         assert r['groups'][0][0]['pot']==9.5 and r['groups'][0][0]['ev']==-8.5
         assert count(stage=3,spot='vl3',action='Call')==1
         assert count(stage=3,spot='probe3',action='Check')==1
+        assert r['indexed']
+        assert w.call('meta',{})['quickIndex']['hands']==1
+        assert w.call('quick',dict(scope=dict(lo=1,hi=1),request=dict(spot='open',action='RFI')))['groups'][0][0]['hits']==1
         hero=read({'subject':{'hero':True}})
         assert hero['players']==hero['hu']==hero['known']==1
         s=hero['stats']

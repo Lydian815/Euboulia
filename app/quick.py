@@ -4,6 +4,8 @@ import struct
 from functools import lru_cache
 import block_import
 import fast_view as fv
+import quick_index
+import time
 import frames
 import store
 
@@ -67,7 +69,7 @@ def filters(q):
     pot=['不限','SRP','3BP','4BP'].index(q.get('pot','不限'))
     page=q.get('page',0)
     check(type(page)==int and 0<=page<=100000000)
-    return (fv.U*26)(t,code,positions('me') or 511,positions('opp'),relative,
+    return (fv.U*27)(t,code,positions('me') or 511,positions('opp'),relative,
                      int(q.get('effective') is True),pot,ACTIONS.get(action,0),40*page,len(spans),
                      inclusive,lo,hi,400 if q.get('prefetch') is True else 40,*ranges)
 
@@ -98,6 +100,7 @@ def decode(db,data):
 def engine():
     lib=fv.engine()
     p,u=fv.P,fv.U
+    fv.api(lib,'quick_scan',[p,p,p,u,p,u],p)
     fv.api(lib,'quick_open',[p,p,p,u],p)
     fv.api(lib,'quick_next',[p],u)
     fv.api(lib,'quick_pack',[p,u,u,p,u,p,u,p],fv.I)
@@ -108,6 +111,7 @@ def engine():
 
 
 def calculate(db,scope,q):
+    started=time.monotonic()
     args=filters(q)
     if scope.get('relation')=='direct':raise ValueError('Choose table or VPIP for quick filters.')
     view=fv.view(db)
@@ -115,7 +119,16 @@ def calculate(db,scope,q):
     plan=fv.makeplan(db,scope,view)
     lib=engine()
     retry=(fv.U*513)()
-    handle=lib.quick_open(view.handle,C.byref(plan),C.byref(args),C.sizeof(args))
+    index=quick_index.indexes(db)
+    params=(view.handle,C.byref(plan),C.byref(args),C.sizeof(args))
+    if index:
+        broad=view.n>2000000 and not (plan.sparse or plan.lo or plan.hi or plan.start or plan.end or plan.bb)
+        args[26]=int(broad and not getattr(view,'quickWarm',False))
+        handle=lib.quick_scan(*params,index,len(index))
+        if handle and broad:view.quickWarm=True
+        if not handle and not plan._cancel.value:
+            raise ValueError('Quick index read failed. Rebuild the quick index. / 快捷索引异常，请重新构建。')
+    else:handle=lib.quick_open(*params)
     if not handle:fv.ensure(handle,plan)
     try:
         while key:=lib.quick_next(handle):
@@ -134,5 +147,5 @@ def calculate(db,scope,q):
         size=fv.U()
         ptr=lib.quick_result(handle,C.byref(size))
         if not ptr:fv.ensure(ptr,plan)
-        return decode(db,C.string_at(ptr,size.value))
+        return dict(decode(db,C.string_at(ptr,size.value)),indexed=bool(index),seconds=round(time.monotonic()-started,3))
     finally:lib.quick_close(handle)

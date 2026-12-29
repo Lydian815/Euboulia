@@ -298,6 +298,9 @@ class Workspace:
             with closing(store.connect(self.path(key))) as db:
                 db.execute('BEGIN');identity.bind_views(db)
                 rec=self.snapshot(key,db)
+                if db.scans and db.native_rows and rec['hands']:
+                    import quick_index
+                    rec['quickIndex']=quick_index.status(db)
                 if db.v2 and db.scans and rec['hands']:
                     rec['lineUpgrade']=any(not (fast_view.header(self.index,key,spec) or {}).get('lineEvents')
                                            for spec in fast_view.stamp(db))
@@ -329,9 +332,13 @@ class Workspace:
     def job(self):
         with self.gate:
             d=dict(self.task)
-            if d['state']=='running':d['elapsed']=round(time.monotonic()-self.started,2)
+            if d['state']=='running':
+                d['elapsed']=round(time.monotonic()-self.started,2)
+                d['idleSeconds']=int(time.monotonic()-self.last_progress)
+                d['stopping']=self.halt.is_set()
             return d
     def ensure_free(self):
+        if getattr(self,'updating',False):raise ValueError('Installing update…')
         if self.task['state']=='running':raise ValueError('本轮正在写入。请等待完成或取消任务，查询仍可使用。')
     def preflight(self,body):
         path=local_path(body.get('path'))
@@ -374,7 +381,7 @@ class Workspace:
             estimate=info['estimatedBytes']
             if not info['enough']:raise ValueError(f'可用磁盘空间不足。预估写入及事务需要约 {estimate/(1<<30):.2f} GiB。原牌库未改动。')
         self.halt=threading.Event()
-        self.started=time.monotonic()
+        self.started=self.last_progress=time.monotonic()
         self.task=dict(state='running',library=key,message='正在准备…',filename=path.name,seen=0,added=0,
                        duplicates=0,errors=0,elapsed=0)
         low_space=False
@@ -387,6 +394,8 @@ class Workspace:
                     if shutil.disk_usage(self.home).free < (128<<20):raise store.SpaceLow()
                     last_check=t+.4
             with self.gate:
+                if any(info.get(k,self.task.get(k))!=self.task.get(k) for k in ('stage','read','seen','message','added','total')):
+                    self.last_progress=time.monotonic()
                 self.task.update(info)
                 if not self.task.get('message'):self.task['message']='解析、核算及去重中…'
         def execute():
@@ -406,7 +415,13 @@ class Workspace:
                                           importSeconds=round(time.monotonic()-self.started,3)))
                         try:
                             ids=[batch['id']] if batch['added'] else []
-                            extra=maintenance.prepare(db,self.index,key,ids,self.halt,progress,self.snapshot)
+                            if prepare_only and body.get('quickOnly') and fast_view.view(db):
+                                import quick_index
+                                qi=quick_index.build(db,self.halt.is_set,progress,force=body.get('rebuildQuick') is True)
+                                progress(dict(quickBytes=qi['bytes'],workers=0))
+                                extra=dict(seconds=round(time.monotonic()-self.started,2))
+                            else:
+                                extra=maintenance.prepare(db,self.index,key,ids,self.halt,progress,self.snapshot)
                             issues=extra.get('warnings',[])
                             done='统计已就绪。' if not issues else '部分加速缓存未完成，可点击补建。'+' / '.join(issues)
                             progress(dict(stage='end',message=done+batch['message'],buildSeconds=extra.get('seconds',0),
@@ -467,6 +482,10 @@ class Workspace:
     def handle(self,op,b,event):
         if op=='meta':return self.meta()
         if op=='job':return self.job()
+        if op=='job-cancel':
+            with self.gate:
+                if self.task.get('library')==self.current and self.task.get('state')=='running':self.halt.set()
+                return self.job()
         if op=='pick':return pick(b.get('kind'))
         if op=='preflight':return self.preflight(b)
         if op in ('library-trash','library-restore','library-purge'):
@@ -481,9 +500,6 @@ class Workspace:
             if write:
                 with self.gate:
                     if key!=self.current:raise Stale('牌库已切换，请刷新页面。')
-                    if op=='job-cancel':
-                        if self.task.get('library')==key:self.halt.set()
-                        return self.job()
                     self.ensure_free()
                     self.check(key,db,b)
                     if op=='hero-set':

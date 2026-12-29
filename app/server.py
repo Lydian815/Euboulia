@@ -1,6 +1,7 @@
 """Offline UI server. Only loopback, no public directory listing or remote scripts."""
 import argparse,json,os,sqlite3,sys,threading,traceback,zipfile,secrets
 from release_info import SEMVER
+import updater
 from http.server import ThreadingHTTPServer,BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -66,6 +67,11 @@ class Handler(BaseHTTPRequestHandler):
             msg=json.loads(self.rfile.read(n).decode('utf-8-sig'))
             if not isinstance(msg,dict):raise ValueError('请求需为 JSON 对象。')
             op=self.path[5:]
+            if op in ('updates','update-state'):
+                if not self.server.updates:raise ValueError('Unavailable in recovery mode')
+                if op=='updates' and self.headers.get('Origin')!='http://127.0.0.1:'+str(self.server.server_port):
+                    return self.error(403,'Local window required')
+                return self.send(self.server.updates.call(msg if op=='updates' else {}))
             if op=='guide-seen':
                 if isinstance(self.server.workspace,Recovery):raise ValueError('Library in recovery mode')
                 (self.server.home/'guide-seen').touch(exist_ok=True)
@@ -118,6 +124,29 @@ class LocalServer(ThreadingHTTPServer):
     request_queue_size=48
     allow_reuse_address=False
 
+def wait_for_launcher():
+    # Spawn in managed mode inherits the launcher's pipe on Windows.
+    # A concurrent synchronous read can block another process opening stdin.
+    import os
+    if os.name=='nt':
+        import ctypes,msvcrt,time
+        from ctypes import wintypes as w
+        handle=msvcrt.get_osfhandle(sys.stdin.fileno())
+        kernel=ctypes.WinDLL('kernel32',use_last_error=True)
+        kind=kernel.GetFileType
+        kind.argtypes=[w.HANDLE];kind.restype=w.DWORD
+        if kind(handle)==3: # FILE_TYPE_PIPE
+            peek=kernel.PeekNamedPipe
+            peek.argtypes=[w.HANDLE,w.LPVOID,w.DWORD,w.LPVOID,ctypes.POINTER(w.DWORD),w.LPVOID]
+            peek.restype=w.BOOL
+            n=w.DWORD()
+            while peek(handle,None,0,None,ctypes.byref(n),None):
+                if n.value:
+                    if b'\n' in os.read(sys.stdin.fileno(),min(n.value,4096)):return
+                time.sleep(.3)
+            return
+    sys.stdin.readline()
+
 def run():
     parser=argparse.ArgumentParser()
     parser.add_argument('--home',type=Path,default=data_folder())
@@ -130,17 +159,19 @@ def run():
     with LocalServer(('127.0.0.1',args.port),Handler) as host:
         host.home=args.home
         host.workspace=open_workspace(args.home)
+        host.updates=updater.Manager(args.home,host.workspace,args.managed) if isinstance(host.workspace,Workspace) else None
         url='http://127.0.0.1:'+str(host.server_port)+'/'
         print('Euboulia   '+url+'\n仅在本机运行。按 Ctrl+C 安全退出。',flush=True)
         if args.ready_file:args.ready_file.write_text(url,encoding='utf8')
         if args.managed:
             def on_launcher_exit():
-                try:sys.stdin.readline()
+                try:wait_for_launcher()
                 finally:host.shutdown()
             threading.Thread(target=on_launcher_exit,daemon=True).start()
         try:host.serve_forever(poll_interval=.3)
         except KeyboardInterrupt:pass
         finally:
             host.workspace.stop()
+            if host.updates:host.updates.shutdown()
             if args.ready_file:args.ready_file.unlink(missing_ok=True)
 if __name__=='__main__':run()

@@ -109,3 +109,16 @@
 @keyframes rp-slide{0%{left:var(--startX);top:var(--startY);opacity:0}18%,82%{opacity:1}100%{left:50%;top:40%;opacity:0}}
 @media(prefers-reduced-motion:reduce){.rp-chip{display:none}}
 @media(max-height:850px){.rp-table{height:375px}.rp-open .drawer>header{padding-block:10px}.rp-open .drawbody{padding-block:10px}.rp-seat{font-size:13px}}
+
+.rp-stage .rp-bet{position:absolute;transform:translate(-50%,-50%);z-index:2;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;background:#12382f;color:#fff;font-weight:650;border-radius:20px;border:1px solid #ffffff5c;box-shadow:0 2px 5px #10281c4d;padding:3px 9px;font-size:14px;line-height:18px;pointer-events:none}
+.rp-stage .rp-bet::before{content:"";width:10px;height:10px;flex:none;border:2px dashed #fff8d4;border-radius:50%;background:#d25c36}
+.rp-stage .rp-bet.current{color:#322313;background:#ffdc93;border-color:#ffefc9;font-size:15px}
+.rp-stage .rp-bet.current::before{border-color:#fff}
+.rp-stage .rp-bet.inline{position:static;transform:none;margin:3px 0 0;padding:2px 6px;font-size:12px}
+.rp-stage .rp-seat{z-index:1}
+.rp-stage .rp-center{gap:1px}
+.rp-stage .rp-center small{font-size:13px}
+.rp-table{height:clamp(500px,54vh,580px)}
+.rp-chip{z-index:3}
+@media(max-height:850px){.rp-table{height:460px}.rp-stage .rp-seat{font-size:12px}.rp-stage .rp-center .rp-cards i{height:41px}}
+@container(max-width:630px){.rp-stage .rp-seat{font-size:12px}.rp-stage .rp-bet::before{display:none}.rp-stage .rp-center strong{font-size:16px}}

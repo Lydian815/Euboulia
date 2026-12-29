@@ -17,7 +17,7 @@ def cached_files(folder,key):
         if len(parts)>2:
             if parts[1] in ('meta','chart','chart-usd','shares-v1','shares-v2') and parts[2:]==['summary','json']:yield p
             if len(parts)==3 and len(parts[1])==24 and parts[2] in ('fee1','share1','share2'):yield p
-            if parts[1].isdecimal() and parts[2:] in (['eq4'],['eq4','json']):yield p
+            if parts[1].isdecimal() and parts[2:] in (['eq4'],['eq4','json'],['eq4','qf']):yield p
 
 def summary_path(folder,key,tag):
     if tag not in ('chart','chart-usd','meta','shares-v1','shares-v2'):raise ValueError('无效的概览类型。')
@@ -55,7 +55,10 @@ def prepare(db,folder,key,new_ids,halt,notify,snapshot):
     import chart_fees
     start=time.monotonic()
     notify(dict(message='正在生成手牌索引…'))
-    fv.build(db,halt.is_set,warm_ids=new_ids)
+    fv.build(db,halt.is_set,notify=notify,warm_ids=new_ids,upgrade_lines=not new_ids)
+    import quick_index
+    index=quick_index.build(db,halt.is_set,notify)
+    notify(dict(quickBytes=index['bytes'],workers=0,read=0,total=0,stage='overview'))
     if halt.is_set():raise InterruptedError()
     identity_bridge.bind_views(db)
     scope=identity_bridge.scope_for(db,{})
@@ -67,4 +70,4 @@ def prepare(db,folder,key,new_ids,halt,notify,snapshot):
     if halt.is_set():raise InterruptedError()
     notify(dict(message='正在按玩家净出资分摊抽水…'))
     summary_write(folder,key,'shares-v2',gen,chart_fees.calculate(db,scope))
-    return dict(seconds=round(time.monotonic()-start,2))
+    return dict(seconds=round(time.monotonic()-start,2),quickBytes=index['bytes'])

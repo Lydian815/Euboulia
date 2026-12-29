@@ -107,7 +107,7 @@ def usd(c,i):
         return None if v==frames.MISSING else v/100
     v=struct.unpack_from('<d',c,1+i*8)[0]
     return v if math.isfinite(v) else None
-def sparse(f,t,restore=None,stats=None,examples=None):
+def sparse(f,t,restore=None,stats=None,examples=None,*,stop=None):
     data=frames.decompress(t,frames.TAPE_LIMIT)
     magic,n=struct.unpack_from('<4sI',data)
     if magic!=b'EUT1' or not 1<=n<=512:raise ValueError('原文块损坏')
@@ -115,6 +115,7 @@ def sparse(f,t,restore=None,stats=None,examples=None):
     if off[0]!=0 or off[-1]+base!=len(data) or any(a>b for a,b in zip(off,off[1:])):raise ValueError('原文块目录错误')
     pos=base;out=bytearray();c=None
     while (a:=data.find(b'and is all-in',pos))>=0:
+        if stop and stop():raise InterruptedError()
         j=bisect.bisect_right(off,a-base)-1
         if j<0 or j>=n:raise ValueError('原文索引错误')
         start=base+off[j];pos=base+off[j+1]

@@ -7,6 +7,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import sys
+import time
 import zipfile
 import archive_tree
 import store
@@ -131,10 +132,25 @@ def parsed_records(path, limit, source, cancel, state,*,compact=False,batch=None
         try:
             pool = ProcessPoolExecutor(max_workers=count, mp_context=multiprocessing.get_context('spawn'))
             # Validate embedded runtime and process permissions before consuming any input.
-            pool.submit(_worker, [], path, source).result()
-        except (OSError, RuntimeError, ImportError):
+            probe = pool.submit(_worker, [], path, source)
+            # No input has been consumed yet. A blocked process bootstrap must
+            # not prevent cancellation or the ordinary streaming fallback.
+            until = time.monotonic() + 15
+            while not probe.done():
+                if cancel and cancel():
+                    raise store.Cancelled()
+                try:
+                    probe.result(timeout=.15)
+                except TimeoutError:
+                    if time.monotonic() >= until:
+                        raise
+            probe.result()
+        except (OSError, RuntimeError, ImportError, store.Cancelled) as exc:
             if pool is not None:
-                pool.shutdown(wait=True, cancel_futures=True)
+                if hasattr(pool,'terminate_workers'):pool.terminate_workers()
+                else:pool.shutdown(wait=False,cancel_futures=True)
+            if isinstance(exc, store.Cancelled):
+                raise
             pool = None
     if pool is None:
         cache = {}

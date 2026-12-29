@@ -2,6 +2,14 @@ import {tr,english,libraryLabel} from './i18n.js'
 import {S,$,btn,esc,fmt,pct,note,dialog,api,top,close,toast} from './app.js'
 let timer,job
 const states={running:tr("进行中"),done:tr("完成"),failed:tr("失败"),cancelled:tr("已取消"),idle:tr("空闲")}
+const ixText=(zh,en)=>english?en:zh
+const indexSize=x=>x>=1e9?fmt(x/1e9,2)+' GB':x>=1e6?fmt(x/1e6,2)+' MB':fmt(x/1024,1)+' KB'
+function quickStatus(m){
+ const x=m.quickIndex
+ if(!x||!x.total)return ''
+ const line=ixText('快捷筛选索引','Quick filter index')+' · '+fmt(x.hands)+' / '+fmt(x.total)+' · '+indexSize(x.bytes)
+ return `<div class="row"><small>${line}</small>${btn('quick-build',x.ready?ixText('重新构建','Rebuild'):ixText('补建快捷索引','Build quick index'),x.ready?'force':'')}</div>`
+}
 function status(j){
  if(!j||j.state==='idle')return tr("暂无任务")
  const running=j.state==='running',finished=j.state==='done',copy=running&&j.stage==='copy'
@@ -9,7 +17,10 @@ function status(j){
  const rate=j.seen&&duration>0?fmt(j.seen/duration)+` ${tr("手/秒")}`:''
  const pace=j.committed&&j.seen&&j.importSeconds?`${tr("导入")} `+fmt(j.importSeconds,1)+` ${tr("秒 ·")} `+rate:running&&rate?`${tr("平均")} `+rate:''
  const stage=running&&j.total&&(j.committed||copy)?(copy?tr("复制原库"):tr("当前阶段"))+' '+fmt(j.read*100/j.total,1)+'%':''
- const time=[pace,stage,j.buildSeconds?`${tr("构建")} `+fmt(j.buildSeconds,1)+` ${tr("秒")}`:''].filter(Boolean).join('　')
+ const activity=running&&j.committed&&j.total?fmt(j.read||0)+' / '+fmt(j.total)+(j.workers?' · '+j.workers+ixText(' 个工作线程',' worker threads'):''):''
+ const idle=running&&j.idleSeconds>=30?ixText('上次进度变化距今 ','Last progress change ')+fmt(j.idleSeconds)+ixText(' 秒。','s ago.'):''
+ const detailIndex=j.quickBytes?ixText('快捷索引 ','Quick index ')+indexSize(j.quickBytes):''
+ const time=[pace,stage,activity,idle,detailIndex,j.stopping?ixText('正在停止…','Stopping…'):'',j.buildSeconds?`${tr("构建")} `+fmt(j.buildSeconds,1)+` ${tr("秒")}`:''].filter(Boolean).join('　')
  const c=j.capacity,detail=finished&&c&&c.hands?`<details><summary>${tr("牌库与缓存 ·")} ${fmt(c.total/1e9,2)} GB</summary><small>${tr("主库")} ${fmt(c.main/1e9,3)} ${tr("GB　统计与索引")} ${fmt(c.cached/1e9,3)} ${tr("GB　共享 EV")} ${fmt(c.ev/1e9,3)} GB</small><br><small>${tr("每手约")} ${fmt(c.total/c.hands,1)} ${tr("字节，含共享 EV 全部占用。源文件与临时空间另计。")}</small></details>`:''
  const counts=j.seen||!j.committed?`${tr("读取")} ${fmt(j.seen)}　${tr("新增")} ${fmt(j.added)}　${tr("重复")} ${fmt(j.duplicates)}　${tr("异常")} ${fmt(j.errors)}　`:''
  return `<div class="fields"><strong>${esc(states[j.state]||j.state)} · ${esc(j.message)}</strong><small>${counts}${tr("用时")} ${fmt(j.elapsed,1)} ${tr("秒")}</small>${time?'<small>'+time+'</small>':''}${detail}${running?btn('stop-job',j.committed?tr("停止构建，保留手牌"):tr("取消任务")):finished?btn('reload',tr("查看已发布数据"),'','btn solid'):''}</div>`
@@ -26,6 +37,7 @@ export function watch(next){
  const t=$('#job-label'),view=$('#task-status')
  if(t)t.textContent=job.state==='running'?(job.committed?tr("构建中 · 已入库"):`${tr("导入中 ·")} `+fmt(job.seen)):tr("牌库管理与导入")
  if(view)view.innerHTML=status(job)
+ for(const b of document.querySelectorAll('[data-act=quick-build],[data-act=prepare-stats]'))b.disabled=job.state==='running'
  if(job.state==='running')timer=setTimeout(async()=>{try{const r=await api('job');watch(r);if(r.state!=='running')toast(r.message||states[r.state])}catch(e){toast(e.message);timer=setTimeout(()=>watch(),3000)}},1100)
 }
 function info(){
@@ -76,6 +88,7 @@ export function library(){
  <small>${tr("同来源的精确标签共用统计。请为不同来源指定不同名称。导入期间保留已发布数据，取消后可从头重试。")}</small>
  ${btn('start-job',tr("开始导入"),'','btn solid')}
  ${m.formats?.sqlite===3 && m.hands?btn('prepare-stats',tr("补建统计索引")):''}
+ ${quickStatus(m)}
  <div class="notice" id="task-status">${tr("暂无任务")}</div>
  <details><summary>${tr("最近导入记录")}</summary><div id="batches">${tr("读取中…")}</div></details></div>`,'',true)
  watch()
@@ -114,6 +127,12 @@ export async function taskAction(a,v,b){
  <p>${check.enough?tr("空间估算通过，导入期间请保留源文件。"):`${tr("可用空间不足，预计还差")} `+size(check.estimatedBytes-check.freeBytes)+(english?'.':'。')}</p></div>`,btn('close',tr("返回"))+(check.enough?btn('confirm-import',tr("确认开始"),'','btn solid'):''))
  p.confirmed={op:'import',body}
  }finally{b.disabled=false}return}
+ case 'quick-build':{
+  b.disabled=true
+  try{watch(await api('prepare-stats',{generation:S.meta.generation,quickOnly:true,rebuildQuick:v==='force'}))}
+  finally{b.disabled=false}
+  return
+ }
  case 'prepare-stats':{const next=await api('prepare-stats',{generation:S.meta.generation});watch(next);return}
  case 'stop-job':await api('job-cancel');return watch(await api('job'))
  default:return false

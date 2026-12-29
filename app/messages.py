@@ -271,6 +271,12 @@ EN={
     "导入中断，未发布。可重新导入。": "Import interrupted before publishing. Import again."
 }
 
+EN.update({
+    '正在构建快捷筛选索引…':'Building quick filter index…',
+    '正在核算 All-in EV…':'Calculating all-in EV…',
+    '正在生成位置与曲线索引…':'Indexing positions and graphs…',
+    '本批查询索引已核对。':'Batch index verified.'
+})
 _parts=re.compile('|'.join(map(re.escape,sorted(EN,key=len,reverse=True))))
 
 def message(text):

@@ -1,4 +1,5 @@
 #pragma once
+#include "quick_index.h"
 // Read existing packed action tapes. Only selected hand references, counters
 // and one evidence page are retained. Query codes match quick.py.
 namespace view { namespace quick {
@@ -7,11 +8,17 @@ enum Spot { Any, Open, VsOpen, VsThree, VsFour, Squeeze, VsSqueeze, Steal, Blind
             CBet, VsCB, CheckRaise, VsXR, Donk, VsDonk, Stab, VsBet, Probe, VsProbe, Delay, VsDelay };
 struct Input {
     U street,spot,actors,opponents,relative,effective,pot,verb,offset,nranges,inclusive;
-    U low,high,limit,ranges[12]; // hundredths of BB or percent
+    U low,high,limit,ranges[12],prefetch; // hundredths of BB or percent
 };
 struct Stat {
     L n=0,hits=0,known=0,evKnown=0,shown=0,shownKnown=0,shownWon=0,won=0,verbs[5]{};
     double net=0,profit=0,ev=0,matched=0,pot=0;
+    void merge(const Stat& s){
+        n+=s.n;hits+=s.hits;known+=s.known;evKnown+=s.evKnown;
+        shown+=s.shown;shownKnown+=s.shownKnown;shownWon+=s.shownWon;won+=s.won;
+        for(int i=0;i<5;i++)verbs[i]+=s.verbs[i];
+        net+=s.net;profit+=s.profit;ev+=s.ev;matched+=s.matched;pot+=s.pot;
+    }
     void add(U v,bool hit,const Seat& s,double blind,double adj,double sunk,double before){
         ++n;++verbs[v-4];
         if(!hit)return;
@@ -105,7 +112,7 @@ struct Query {
         U gone=0,jammed=0,seen=0,first=n,last=n,second=n,caller=n,raises=0,calls=0,lastTo=0;
         U pre=n,prev=n,chain=n,street=0,bets=0,checked=0,bettor=n;
         bool squeezed=false,limped=false,previousChecked=false,delayed=false,lead=false,cb=false,probing=false;
-        L pot=drop,paid[9]{},stake=0,base=0;
+        L pot=drop,paid[9]{},onStreet[9]{},stake=0,base=0,minRaise=bb;
         U spot=f.spot;
         for(size_t j=0;j<moves.size();j+=10){
             U tag=B(moves[j]),id=B(moves[j+1]),v=tag&15,t=(tag>>4)&3;
@@ -123,6 +130,7 @@ struct Query {
                     chain=cb&&bets==1?bettor:n;
                     if(bets)prev=bettor;
                 }
+                std::fill_n(onStreet,9,0);minRaise=bb;
                 street=t;seen=checked=bets=0;bettor=n;cb=delayed=lead=probing=false;
             }
             bool act=v>=FOLD&&v<=RAISE;
@@ -146,12 +154,19 @@ struct Query {
                     case VsSqueeze:match=facing3&&squeezed;break;
                     case Limp:match=firstTime&&!raises&&calls==1;break;
                     }
-                    if(f.verb==RAISE&&raises&&(seats[i].stack==none||seats[i].stack<=lastTo))match=false;
+                    if(f.verb==RAISE&&match){
+                        const U others=(bit(n)-1)&~(gone|jammed|bit(i));
+                        L high=raises?lastTo:bb;
+                        if(!others||seats[i].stack==none||seats[i].stack<=high||
+                           (!firstTime&&high<onStreet[i]+minRaise))match=false;
+                    }
                     if(!f.street&&match)accept(r,i,other,v,U(j/10+1),pot,paid[i],lastTo,raises?bb:0);
                     seen|=bit(i);
                     if(raise){
                         if(!raises)first=i;
                         if(raises==1){second=i;squeezed=calls>0;}
+                        U high=raises?lastTo:bb;
+                        if(to>high)minRaise=std::max<L>(minRaise,to-high);
                         ++raises;last=i;lastTo=to;calls=0;
                     }else if(v==CALL){
                         if(!raises)limped=true;
@@ -187,7 +202,7 @@ struct Query {
                 }
                 // Do not count a forced call/fold as a raise opportunity.
                 const bool canRaise=!(jammed&bit(other))&&seats[i].stack!=none&&
-                    L(seats[i].stack)>paid[i]+stake;
+                    L(seats[i].stack)+onStreet[i]>paid[i]+onStreet[other];
                 if(f.verb==RAISE&&!canRaise)match=false;
                 if(street==f.street&&match)accept(r,i,other,v,U(j/10+1),pot,paid[i],stake,bets?base:0);
                 seen|=bit(i);
@@ -202,7 +217,118 @@ struct Query {
             if(v==RETURN){
                 if(paid[i]<amt||pot<amt)return;
                 paid[i]-=amt;pot-=amt;
-            }else{paid[i]+=amt;pot+=amt;}
+            }else{paid[i]+=amt;pot+=amt;onStreet[i]+=amt;}
+        }
+    }
+    struct Window {
+        U from=0,to=none;
+        Row first{},last{};
+        bool contains(const View& v,const Block& b,U k,U j)const{
+            auto& h=b.hands[j];
+            if(h.day<from||h.day>to)return false;
+            Row r{h.clock,k,j,0};
+            return (h.day!=from||!before(v,r,first))&&(h.day!=to||!before(v,last,r));
+        }
+    } window;
+    void scan(U begin,U end,const std::map<U,const Index*>& byBatch,std::vector<U>& totals,bool evidence=false){
+        std::vector<Packet> packets;
+        for(U k=begin;k<end;k++){
+            plan.check();
+            auto& b=view.blocks[k];
+            if(!plan.accept(b.batch)||!b.hdr.n)continue;
+            if((plan.start&&b.hands[b.hdr.n-1].day<plan.start)||(plan.end&&b.hands[0].day>plan.end))continue;
+            if(window.from>b.hands[b.hdr.n-1].day||window.to<b.hands[0].day)continue;
+            auto it=byBatch.find(b.batch);require(it!=byBatch.end(),"missing quick batch");
+            const Index& index=*it->second;
+#ifdef _WIN32
+            // Issue a sequential read hint only for the first broad scan.
+            // Avoid faulting unrelated history, summary and player files.
+            if(f.prefetch&&!plan.sparse&&!evidence){
+                const char* start=reinterpret_cast<const char*>(b.marks);
+                const char* stop=reinterpret_cast<const char*>(f.street?b.events:reinterpret_cast<const char*>(b.extra));
+                WIN32_MEMORY_RANGE_ENTRY range{const_cast<char*>(start),SIZE_T(stop-start)};
+                PrefetchVirtualMemory(GetCurrentProcess(),1,&range,0);
+            }
+#endif
+            U base=b.hands[0].ref>>9;
+            for(U j=1;j<b.hdr.n;j++)base=std::min(base,b.hands[j].ref>>9);
+            L prev=table[0].hits;
+            const bool all=unfiltered(plan);
+            auto visit=[&](U j){
+                const auto& h=b.hands[j];
+                if((plan.lo||plan.hi)&&!window.contains(view,b,k,j))return;
+                if(!plan.day(h.day)||b.count(j)!=6||!plan.hand(h.bb,6,U(b.marks[j]&32767)/324%7))return;
+                U mask=all?63:plan.match(b,j,6,b.group(j,6));
+                if(!mask)return;
+                ++scanned;
+                if(((b.marks[j]&32767)/81)%4<f.street)return;
+                U id=h.ref>>9,slot=h.ref&511;
+                // In normal libraries packs are contiguous within a block.
+                // Bound the packet cache even for sparse legacy references.
+                U pos=(id-base)%128;
+                if(pos>=packets.size())packets.resize(pos+1);
+                Packet& p=packets[pos];
+                if(p.number!=id)p.load(id,index,decoder);
+                require(slot<p.n,"quick pack slot");
+                U len=get<uint16_t>(p.content,slot*2);
+                if(len>=65534){skipped+=len==65534;return;}
+                run({h.ref,k,j,mask},V(p.content.data()+p.offsets[slot],len),0);
+            };
+            if(plan.sparse){
+                require(plan.sparse->owner==&view,"quick roster");
+                for(U j:plan.sparse->blocks[k])visit(j);
+            }else for(U j=0;j<b.hdr.n;j++)visit(j);
+            if(!evidence)totals[k]=U(table[0].hits-prev);
+        }
+    }
+    void indexed(const Index* index,U count){
+        validate(plan);
+        require(index&&count&&f.limit<=400,"invalid quick scan");
+        if(plan.lo||plan.hi){
+            // Resolve global graph ordinals before narrowing the scene or seat.
+            auto prefix=ranks(view,plan);
+            if(prefix.empty()||!prefix.back()||plan.lo>prefix.back())return;
+            auto locate=[&](U rank,U& day,Row& row){
+                size_t i=size_t(std::lower_bound(prefix.begin(),prefix.end(),rank)-prefix.begin())-1;
+                std::vector<Row> work;
+                ordered(view,view.days.at(i),plan,work);
+                day=view.days[i].day;row=work.at(rank-prefix[i]-1);
+            };
+            if(plan.lo)locate(plan.lo,window.from,window.first);
+            if(plan.hi&&plan.hi<prefix.back())locate(plan.hi,window.to,window.last);
+        }
+        std::map<U,const Index*> byBatch;
+        for(U i=0;i<count;i++)byBatch[index[i].batch]=index+i;
+        const U blocks=U(view.blocks.size());
+        const U ranges=std::min(blocks,plan.nthreads*4);
+        std::vector<U> totals(blocks);
+        std::vector<std::unique_ptr<Query>> jobs(ranges);
+        parallel(ranges,plan.nthreads,[&](U j,U){
+            auto& part=jobs[j];
+            part=std::make_unique<Query>(view,plan,f);
+            part->window=window;
+            if(f.offset)part->f.limit=0;
+            part->scan(U(L(blocks)*j/ranges),U(L(blocks)*(j+1)/ranges),byBatch,totals);
+        });
+        for(auto& part:jobs){
+            scanned+=part->scanned;skipped+=part->skipped;
+            for(auto& p:part->table)if(p.second.n)table[p.first].merge(p.second);
+            for(auto& x:part->page)if(page.size()<f.limit)page.push_back(x);
+        }
+        if(f.offset){
+            // Seek the requested page using per-block hit counts. Never
+            // retain earlier pages, even for very deep pagination.
+            L prefix=0;
+            for(U k=0;k<blocks&&page.size()<f.limit;k++){
+                if(prefix+totals[k]>f.offset&&totals[k]){
+                    Query part(view,plan,f);part.window=window;
+                    part.f.offset=prefix>=f.offset?0:U(f.offset-prefix);
+                    part.f.limit=f.limit-U(page.size());
+                    part.scan(k,k+1,byBatch,totals,true);
+                    page.insert(page.end(),part.page.begin(),part.page.end());
+                }
+                prefix+=totals[k];
+            }
         }
     }
     void select(){
@@ -237,6 +363,13 @@ API Query* quick_open(View* v,Plan* plan,Input* f,U bytes){
     require(bytes==sizeof(Input)&&f->nranges<=6&&f->street<=3&&f->spot<=VsDelay,"quick layout");
     auto q=std::make_unique<Query>(*v,*plan,*f);
     q->select();return q.release();
+ }RECOVER(nullptr)
+}
+API Query* quick_scan(View* v,Plan* plan,Input* f,U bytes,const Index* index,U count){
+ try{
+    require(bytes==sizeof(Input)&&f->nranges<=6&&f->street<=3&&f->spot<=VsDelay,"quick layout");
+    auto q=std::make_unique<Query>(*v,*plan,*f);
+    q->indexed(index,count);return q.release();
  }RECOVER(nullptr)
 }
 API const char* quick_result(Query* q,U* bytes){

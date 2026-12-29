@@ -70,3 +70,4 @@
 .quick .frow .chip{--foot:none;--cap:none}
 .quick .q-tabs button.active,.quick .street button.active{border-color:transparent}
 .quick .q-tabs button:hover,.quick .fav button:hover{background:var(--soft)}
+.quick .q-setup{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;margin-bottom:12px;background:var(--light);border-radius:8px;color:var(--accent)}

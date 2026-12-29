@@ -300,6 +300,7 @@ function tags(){
  ${btn('sceneEdit','',stages[s.stage]+' · '+spotName()+' '+icon('down',12),'tag')}${s.action?tag('action',s.action):''}
  ${['relative','pot'].map(k=>s[k]!=='不限'?tag(k,s[k]):'').join('')}${s.size?tag('size','面对 '+sizeText(s.size)):''}<span class="grow"></span>${btn('expand','',icon(expanded?'up':'down',15)+(expanded?'收起筛选':'展开筛选'),'subtle')}</div>`
 }
+let elapsed=0
 let data=null,key='',pending=null,timer,page=0,err='',previous=''
 const tabs=()=>({me:L('我方位置','Position'),opp:L('对手位置','Opponent'),ip:'IP / OOP',depth:L('筹码','Stack'),time:L('月度','Monthly'),cards:L('翻前范围','Range'),...(s.stage?{made:L('牌力','Strength')}:{}),hands:L('命中手牌','Hands')})
 function report(){
@@ -339,7 +340,7 @@ function report(){
   const rows=Object.entries(group).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(tab==='made'&&!english?madeLabels[k]||k:k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
   body=`<div class="q-scroll"><table><thead><tr>${[labels[tab],L('命中','Hits'),L('机会','Opps'),L('频率','Freq.'),L('净 BB','Net BB'),'bb/100','EV bb/100',L('行动前 BB','Pot BB'),'W$SD'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody><tfoot>${row(L('合计','Total'),z)}</tfoot></table></div>`
  }
- return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
+ return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
 }
 function cancel(){
  clearTimeout(timer);timer=null;pending?.abort();pending=null
@@ -354,8 +355,9 @@ async function run(){
  const ctl=pending=new AbortController()
  err='';update()
  try{
+  const started=performance.now()
   const result=await apiCancelable('quick',{scope,request:{...s,page:page-page%10,prefetch:true}},ctl.signal)
-  if(!ctl.signal.aborted)data=result
+  if(!ctl.signal.aborted){data=result;elapsed=(performance.now()-started)/1000}
  }catch(e){if(!ctl.signal.aborted)err=e.message}
  finally{if(ctl===pending){pending=null;update()}}
 }
@@ -364,10 +366,10 @@ function draw(){
  if(next!==previous){page=0;previous=next;drafts.set(meta.library,structuredClone(s))}
  if(key!==next+':'+Math.floor(page/10)){
   cancel();key=next+':'+Math.floor(page/10);data=null;err=''
-  if(meta.hands&&(meta.hands<=1000000||page))timer=setTimeout(run,260)
+  if(meta.hands&&(meta.hands<=1000000||page)&&(meta.quickIndex?.ready||meta.hands<50000))timer=setTimeout(run,260)
  }
  const scroll=panel.querySelector('#shortlist')?.scrollTop||0
- panel.innerHTML=`<div class="q-grid">${sidebar()}<div class="q-main"><div class="q-bar"><b>${L('六人桌 · 翻后单挑','6-handed · Heads-up postflop')}</b><span class="grow"></span>${btn('undo','',L('撤销','Undo'),'',!undo)}${btn('reset','',L('重置','Reset'))}${btn('save','',L('保存组合','Save filters'))}${meta.hands>1000000?btn('run','',L('查询','Run query'),'primary'):''}</div>${tags()}${expanded?filters():''}<section class="q-results" aria-live="polite"></section></div></div>`
+ panel.innerHTML=`<div class="q-grid">${sidebar()}<div class="q-main">${meta.quickIndex&&!meta.quickIndex.ready?`<div class="q-setup">${L('此库还没有完整的快捷索引，直接查询需要逐手扫描。','Build the quick index to avoid scanning the original histories.')} <button data-act="library">${L('牌库管理 → 补建快捷索引','Libraries → Build quick index')}</button></div>`:''}<div class="q-bar"><b>${L('六人桌 · 翻后单挑','6-handed · Heads-up postflop')}</b><span class="grow"></span>${btn('undo','',L('撤销','Undo'),'',!undo)}${btn('reset','',L('重置','Reset'))}${btn('save','',L('保存组合','Save filters'))}${meta.hands>1000000?btn('run','',L('查询','Run query'),'primary'):''}</div>${tags()}${expanded?filters():''}<section class="q-results" aria-live="polite"></section></div></div>`
  panel.querySelector('#shortlist').scrollTop=scroll
  translate(panel);update()
 }
@@ -443,7 +445,7 @@ function action(k,v){
  case 'customSize':return sizeEdit()
  case 'rangeMode':return setRangeMode(v)
  case 'group':groupIndex=+v;search='';return draw()
- case 'help':return modal(L('快捷筛选口径','Quick filter definitions'),`<p><b>${spotName()}</b>　${current()[3]}</p><p>${L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')}</p><p>${L('相对位置按翻后行动顺序判断。有效筹码取双方开局筹码较小值。筹码和预设区间含下限，不含上限。自定义下注区间包含两端。','IP acts later postflop. Effective stack uses the smaller starting stack. Stack and preset bands exclude the upper bound. Custom bet ranges include both bounds.')}</p><p>${L('同一行取并集，行间取交集。频率为所选动作命中数除以场景机会数。行动分布覆盖全部机会。赢率按已知净结果的命中计算，决策收益为净盈利加行动前已投入。','Selections within a row are alternatives. Rows combine. Frequency is hits divided by opportunities. Action mix covers all opportunities. Rates use known hits. Action profit adds back chips already invested.')}</p>`)
+ case 'help':return modal(L('快捷筛选口径','Quick filter definitions'),`<p><b>${spotName()}</b>　${current()[3]}</p><p>${L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')}</p><p>${L('相对位置按翻后行动顺序判断。有效筹码取双方开局筹码较小值。筹码和预设区间含下限，不含上限。自定义下注区间包含两端。','IP acts later postflop. Effective stack uses the smaller starting stack. Stack and preset bands exclude the upper bound. Custom bet ranges include both bounds.')}</p><p>${L('同一行取并集，行间取交集。频率为所选动作命中数除以场景机会数。筛选加注时，扣除只能弃牌或跟注的机会。行动分布覆盖全部机会。赢率按已知净结果的命中计算，决策收益为净盈利加行动前已投入。','Selections within a row are alternatives. Rows combine. Frequency is hits divided by opportunities. Raise filters exclude forced call or fold decisions. Action mix covers all opportunities. Rates use known hits. Action profit adds back chips already invested.')}</p>`)
  case 'delete':fav.splice(+v,1);persist();return draw()
  case 'undo':if(undo){s=undo;undo=null}return draw()
  case 'expand':expanded=!expanded;return draw()

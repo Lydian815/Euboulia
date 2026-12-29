@@ -21,18 +21,25 @@ export function mountReplay(p,r,decision,unit){
  const player=x=>`<b class="${x.seat===r.seat?'rp-focus':''}">${esc(x.position)}　${esc(x.player)}</b>`
  const signed=x=>`<b class="${tone(x.net)}">${money(x.net)} ${unit}</b>`
  const frames=[],sections=[]
+ let bets={}
  let pot=actions[0]?.potBefore??0
  const stacks=Object.fromEntries(people.map(x=>[x.seat,x.stack])),folded=new Set()
- const frame=(street,x=null,index=null)=>frames.push({street,x,index,pot,stacks:{...stacks},folded:new Set(folded)})
+ const frame=(street,x=null,index=null)=>frames.push({street,x,index,pot,bets:{...bets},stacks:{...stacks},folded:new Set(folded)})
  for(const s of Object.keys(streets).slice(0,-1)){
   const moves=actions.map((x,i)=>[x,i]).filter(([x])=>x.street===s)
   if(s!=='preflop'&&!moves.length&&board(s).length<({flop:6,turn:8,river:10})[s])continue
   const section={s,pot,at:frames.length,count:people.length-folded.size,items:[]}
+  bets={}
   sections.push(section)
   frame(s)
   for(const [x,i] of moves){
    const delta=x.amount*(x.action==='return'?-1:1)
-   if(x.action==='fold')folded.add(x.seat)
+   if(x.action==='fold'){
+    folded.add(x.seat)
+    delete bets[x.seat]
+   }else if(x.action!=='ante'&&delta){
+    bets[x.seat]=Math.max(0,round((bets[x.seat]||0)+delta))
+   }
    if(stacks[x.seat]!=null)stacks[x.seat]=round(stacks[x.seat]-delta)
    pot=round(x.potBefore+delta)
    if(['ante','sb','bb','straddle'].includes(x.action))section.pot=pot
@@ -80,14 +87,16 @@ export function mountReplay(p,r,decision,unit){
  function schedule(){
   stop()
   if(at>=final||!p.isConnected)return
-  timer=setTimeout(()=>{at++;schedule();draw()},1200/speed)
+  // Keep the last decision visible before replacing stacks with payouts.
+  const delay=at===final-1?Math.max(2900,2000/speed):1200/speed
+  timer=setTimeout(()=>{at++;schedule();draw()},delay)
  }
  function table(){
   host.innerHTML=modeButtons(true)+`<div class="rp-table"><div class="rp-felt"></div><div class="rp-stage"></div></div>
    <div class="rp-caption" aria-live="polite"></div>
    <div class="row rp-timeline"><input aria-label="${L('回放进度','Replay progress')}" type="range" min="0" max="${final}" step="1"><output></output></div>
    <div class="row rp-controls">${control('jump','↺',0)}${control('prev',L('上一步','Back'))}${control('play','▶','','btn solid')}${control('next',L('下一步','Next'))}
-   <select aria-label="${L('播放速度','Speed')}">${[.5,1,1.5,2,3,4].map(v=>`<option value="${v}" ${speed===v?'selected':''}>${v}×</option>`).join('')}</select></div>
+   <select aria-label="${L('播放速度','Speed')}">${[.25,.5,1,1.5,2,3,4].map(v=>`<option value="${v}" ${speed===v?'selected':''}>${v}×</option>`).join('')}</select></div>
    <div class="row rp-controls">${[...sections,{at:final,s:'end'}].map(({at,s})=>control('jump',streets[s],at,'rp-street-btn')).join('')}</div>`
   host.querySelector('input').oninput=e=>{stop();at=+e.target.value;draw()}
   host.querySelector('select').onchange=e=>{speed=+e.target.value;if(timer)schedule()}
@@ -101,8 +110,14 @@ export function mountReplay(p,r,decision,unit){
    const angle=2*Math.PI*(i-focus)/people.length
    const show=end?a.cards:a.dealt
    const active=x?.seat===a.seat
+   const amount=!end&&f.bets[a.seat]
+   const compact=host.clientWidth<650||people.length>6
+   const side=Math.abs(Math.sin(angle))>.3
+   const label=amount?`<span class="rp-bet${active?' current':''}${compact?' inline':''}"
+    ${compact?'':`style="left:${50-(side?20:0)*Math.sin(angle)}%;top:${50+(side?39:20)*Math.cos(angle)}%"`}
+    aria-label="${esc(a.position)} ${chip(amount)}">${chip(amount)}</span>`:''
    return `<div class="rp-seat ${active?'active':''} ${f.folded.has(a.seat)?'folded':''}" style="left:${50-39*Math.sin(angle)}%;top:${50+37*Math.cos(angle)}%">
-   ${bigCards(show,!show)}${player(a)}<span>${end?signed(a):f.folded.has(a.seat)?verbs.fold:chip(f.stacks[a.seat])}</span></div>`
+   ${bigCards(show,!show)}${player(a)}<span>${end?signed(a):f.folded.has(a.seat)?verbs.fold:chip(f.stacks[a.seat])}</span>${compact?label:''}</div>${compact?'':label}`
   }).join('')
   if(timer&&x?.amount){
    const token=document.createElement('i')

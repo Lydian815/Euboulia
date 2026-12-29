@@ -1,5 +1,6 @@
 import {tr,brand,english,libraryLabel} from './i18n.js'
 import {renderAnalysis} from './quick.js'
+import {updateButton,showUpdates,startUpdates} from './updates.js'
 import {resumeGuide,showGuide} from './guide.js'
 import {showResults,resultsAction,openHand} from './results.js'
 import {players,pick,playerAction} from './players.js'
@@ -155,7 +156,7 @@ function rail(){
  return `<aside class="rail"><div class="brand-row"><span class="brand" title="${esc(S.meta.version)}">${emblem()}<b>Euboulia${english?"":"<small>良谋</small>"}</b></span>${ib('rail','window',tr("收起侧栏"))}</div>${ib('rail','window',tr("展开侧栏"),'','rail-toggle')}
  <nav class="main-nav">${nav.map(link).join('')}</nav>
  <div class="rail-presets"><div class="save-head"><small>${tr("常用筛选")}</small>${ib('save','plus',tr("保存当前筛选"))}</div>${S.saved.slice(0,3).map((x,i)=>`<div class="bookmark">${btn('saved',icon('bookmark',16)+`<span>${esc(x.name)}</span>`,i,'')}${ib('remove','close',tr("移除"),i)}</div>`).join('')||btn('save',tr("＋ 保存当前范围"),'','quiet')}${S.saved.length>3?btn('more',tr("查看全部"),'','quiet'):''}</div>
- <div class="rail-bottom">${btn('settings',icon('settings')+'<span>'+tr("设置")+'</span>','','import-nav settings-nav',`title="${tr("设置")}" aria-label="${tr("设置")}"`)}
+ <div class="rail-bottom">${updateButton()}${btn('settings',icon('settings')+'<span>'+tr("设置")+'</span>','','import-nav settings-nav',`title="${tr("设置")}" aria-label="${tr("设置")}"`)}
  ${btn('guide',icon('guide')+'<span>'+tr("使用教程")+'</span>','','import-nav guide-nav',`title="${tr("使用教程")}" aria-label="${tr("使用教程")}"`)}
  ${btn('library',icon('import')+`<span id="job-label">${tr("牌库管理与导入")}</span>`,'','import-nav',`title="${tr("切换、新建、删除牌库或导入手牌")}"`)}
  ${btn('info',`<span class="avatar">${icon('spade')}</span><span class="stack"><b>${tr("本地工作区")}</b><small>${esc(libraryLabel(S.meta.name)||tr("尚未开库"))}</small></span>${icon('chevs',15)}`,'','profile',`title="${tr("牌库信息")}"`)}</div></aside>`
@@ -213,6 +214,7 @@ function settings(){
  <small>${esc(S.meta.version)}</small></div>`,btn('close',tr("取消"))+btn('save-settings',tr("保存设置"),'','btn solid'))
 }
 async function action(a,v,b){
+ if(a==='updates')return showUpdates()
  switch(a){
  case 'guide':
   if(innerWidth<=760){S.fold=true;$('.layout').classList.add('folded')}
@@ -304,6 +306,7 @@ async function boot(){
  const bookmarks=await api('bookmarks')
  if(bookmarks.rows)S.saved=bookmarks.rows.filter(x=>x.value?.kind==='sand-scope').map(x=>({id:x.id,name:x.name,...x.value}))
  history.replaceState(null,'','#'+S.page)
+ startUpdates()
  const opening=render()
  const action=sessionStorage.getItem('lib-notice')
  if(!action&&S.meta.job?.state!=='running')resumeGuide()
