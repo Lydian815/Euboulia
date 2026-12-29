@@ -22,13 +22,27 @@ def cached_files(folder,key):
 def summary_path(folder,key,tag):
     if tag not in ('chart','chart-usd','meta','shares-v1','shares-v2'):raise ValueError('无效的概览类型。')
     return folder/(key+'.'+tag+'.summary.json')
-def summary_read(folder,key,tag,gen):
+def _summary_entry(p):
     try:
-        p=summary_path(folder,key,tag)
-        if folder.absolute()!=folder.resolve() or p.is_symlink() or not p.is_file() or p.stat().st_size>16<<20:return
+        if p.parent.absolute()!=p.parent.resolve() or p.is_symlink() or not p.is_file() or p.stat().st_size>16<<20:return
         val=json.loads(p.read_bytes())
-        if val.get('gen')==gen and isinstance(val.get('value'),dict):return val['value']
+        if isinstance(val.get('gen'),str) and isinstance(val.get('value'),dict):return val
     except (ValueError,AttributeError,OSError,TypeError):pass
+
+def summary_read(folder,key,tag,gen):
+    entry=_summary_entry(summary_path(folder,key,tag))
+    if entry and entry['gen']==gen:return entry['value']
+
+def _summary_complete(folder,key,tag,gen,field):
+    # Alias and group revisions invalidate display values, but do not mean the
+    # index build was interrupted. Only summary_read may supply query data.
+    paths=[summary_path(folder,key,tag)]
+    for path in paths:
+        entry=_summary_entry(path)
+        if (entry and entry['gen'].rsplit('-',2)[0]==gen.rsplit('-',2)[0]
+                and field in entry['value']):return True
+    return False
+
 def summary_write(folder,key,tag,gen,value):
     path=summary_path(folder,key,tag)
     if folder.absolute()!=folder.resolve() or path.is_symlink():raise ValueError('缓存目录异常。')
@@ -50,6 +64,15 @@ def forget(folder,key):
     for p in cached_files(folder,key):
         try:p.unlink()
         except OSError:pass
+
+def repair_plan(db,folder,key,gen,quick):
+    """Inspect the committed library, including work interrupted after the last batch."""
+    if not quick['total'] or fv.view(db) is None:return 'stats'
+    if any(not (fv.header(folder,key,spec) or {}).get('lineEvents') for spec in fv.stamp(db)):
+        return 'stats'
+    for tag,field in (('shares-v2','base'),('chart','points'),('chart-usd','points')):
+        if not _summary_complete(folder,key,tag,gen,field):return 'stats'
+    return None if quick['ready'] else 'quick'
 
 def prepare(db,folder,key,new_ids,halt,notify,snapshot):
     import chart_fees

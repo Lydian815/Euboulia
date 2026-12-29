@@ -16,11 +16,11 @@ using System.Reflection;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("Euboulia")]
-[assembly: AssemblyDescription("Euboulia · 1.0.2")]
+[assembly: AssemblyDescription("Euboulia · 1.0.3")]
 [assembly: AssemblyProduct("Euboulia")]
-[assembly: AssemblyVersion("1.0.2.0")]
-[assembly: AssemblyFileVersion("1.0.2.0")]
-[assembly: AssemblyInformationalVersion("1.0.2")]
+[assembly: AssemblyVersion("1.0.3.0")]
+[assembly: AssemblyFileVersion("1.0.3.0")]
+[assembly: AssemblyInformationalVersion("1.0.3")]
 
 namespace Euboulia {
     [DataContract]
@@ -39,7 +39,7 @@ namespace Euboulia {
         }
         internal static string Pick(string zh,string en){return English?en:zh;}
         internal static string Name {get{return Pick("Euboulia · 良谋","Euboulia");}}
-        internal static string Title {get{return Name+" · 1.0.2";}}
+        internal static string Title {get{return Name+" · 1.0.3";}}
     }
 
     internal sealed class LocalService : IDisposable {

@@ -13,6 +13,8 @@ function quickStatus(m){
 function status(j){
  if(!j||j.state==='idle')return tr("暂无任务")
  const running=j.state==='running',finished=j.state==='done',copy=running&&j.stage==='copy'
+ const heading=running&&j.autoRepair?ixText('自动补建索引','Repairing indexes'):
+  finished&&j.buildReady===false?ixText('手牌已保留 · 索引未完成','Hands saved · Indexing incomplete'):states[j.state]||j.state
  const duration=j.importSeconds||(running&&!j.committed?j.elapsed:0)
  const rate=j.seen&&duration>0?fmt(j.seen/duration)+` ${tr("手/秒")}`:''
  const pace=j.committed&&j.seen&&j.importSeconds?`${tr("导入")} `+fmt(j.importSeconds,1)+` ${tr("秒 ·")} `+rate:running&&rate?`${tr("平均")} `+rate:''
@@ -23,7 +25,7 @@ function status(j){
  const time=[pace,stage,activity,idle,detailIndex,j.stopping?ixText('正在停止…','Stopping…'):'',j.buildSeconds?`${tr("构建")} `+fmt(j.buildSeconds,1)+` ${tr("秒")}`:''].filter(Boolean).join('　')
  const c=j.capacity,detail=finished&&c&&c.hands?`<details><summary>${tr("牌库与缓存 ·")} ${fmt(c.total/1e9,2)} GB</summary><small>${tr("主库")} ${fmt(c.main/1e9,3)} ${tr("GB　统计与索引")} ${fmt(c.cached/1e9,3)} ${tr("GB　共享 EV")} ${fmt(c.ev/1e9,3)} GB</small><br><small>${tr("每手约")} ${fmt(c.total/c.hands,1)} ${tr("字节，含共享 EV 全部占用。源文件与临时空间另计。")}</small></details>`:''
  const counts=j.seen||!j.committed?`${tr("读取")} ${fmt(j.seen)}　${tr("新增")} ${fmt(j.added)}　${tr("重复")} ${fmt(j.duplicates)}　${tr("异常")} ${fmt(j.errors)}　`:''
- return `<div class="fields"><strong>${esc(states[j.state]||j.state)} · ${esc(j.message)}</strong><small>${counts}${tr("用时")} ${fmt(j.elapsed,1)} ${tr("秒")}</small>${time?'<small>'+time+'</small>':''}${detail}${running?btn('stop-job',j.committed?tr("停止构建，保留手牌"):tr("取消任务")):finished?btn('reload',tr("查看已发布数据"),'','btn solid'):''}</div>`
+ return `<div class="fields"><strong>${esc(heading)} · ${esc(j.message)}</strong><small>${counts}${tr("用时")} ${fmt(j.elapsed,1)} ${tr("秒")}</small>${time?'<small>'+time+'</small>':''}${detail}${running?btn('stop-job',j.committed?tr("停止构建，保留手牌"):tr("取消任务")):finished?btn('reload',tr("查看已发布数据"),'','btn solid'):''}</div>`
 }
 export function watch(next){
  if(next)job=next
@@ -37,6 +39,11 @@ export function watch(next){
  const t=$('#job-label'),view=$('#task-status')
  if(t)t.textContent=job.state==='running'?(job.committed?tr("构建中 · 已入库"):`${tr("导入中 ·")} `+fmt(job.seen)):tr("牌库管理与导入")
  if(view)view.innerHTML=status(job)
+ if(next&&job.state==='done'&&job.library===S.meta.library&&!job.added&&job.quickIndex){
+  S.meta.quickIndex=job.quickIndex
+  const index=$('#quick-index-status')
+  if(index)index.innerHTML=quickStatus(S.meta)
+ }
  for(const b of document.querySelectorAll('[data-act=quick-build],[data-act=prepare-stats]'))b.disabled=job.state==='running'
  if(job.state==='running')timer=setTimeout(async()=>{try{const r=await api('job');watch(r);if(r.state!=='running')toast(r.message||states[r.state])}catch(e){toast(e.message);timer=setTimeout(()=>watch(),3000)}},1100)
 }
@@ -88,7 +95,7 @@ export function library(){
  <small>${tr("同来源的精确标签共用统计。请为不同来源指定不同名称。导入期间保留已发布数据，取消后可从头重试。")}</small>
  ${btn('start-job',tr("开始导入"),'','btn solid')}
  ${m.formats?.sqlite===3 && m.hands?btn('prepare-stats',tr("补建统计索引")):''}
- ${quickStatus(m)}
+ <div id="quick-index-status">${quickStatus(m)}</div>
  <div class="notice" id="task-status">${tr("暂无任务")}</div>
  <details><summary>${tr("最近导入记录")}</summary><div id="batches">${tr("读取中…")}</div></details></div>`,'',true)
  watch()

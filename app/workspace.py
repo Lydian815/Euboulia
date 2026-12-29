@@ -405,27 +405,46 @@ class Workspace:
                     if prepare_only:batch=dict(id=None,added=0,message='',status='done')
                     else:batch=import_source(db,path,limit,progress,self.halt,source,self.home)
                     state=batch['status']
-                    # The player card needs an indexed view even on the first hand.
-                    if state=='done' and db.scans and db.native_rows and (prepare_only or batch['added']):
+                    if state=='done' and db.scans and db.native_rows and (prepare_only or batch['added'] or batch.get('duplicates')):
+                        duplicate=not prepare_only and not batch['added']
                         with self.gate:
                             if batch['added']:
                                 self.epoch+=1
                                 self.lines.clear();self.profiles.clear();self.summary.clear()
-                            progress(dict(committed=True,message='手牌已入库，正在准备统计…',stage='prepare',
-                                          importSeconds=round(time.monotonic()-self.started,3)))
+                            progress(dict(committed=True,stage='prepare',read=0,total=0,workers=0,
+                                message='正在核对已有索引…' if duplicate else '手牌已入库，正在准备统计…',
+                                importSeconds=round(time.monotonic()-self.started,3)))
                         try:
+                            import quick_index
+                            def plan(qi):
+                                return maintenance.repair_plan(db,self.index,key,revision(db,key),qi)
+                            mode=None
+                            if duplicate:
+                                qi=quick_index.status(db)
+                                mode=plan(qi)
+                                if not mode:
+                                    progress(dict(stage='end',message='索引已完整，无需补建。'+batch['message'],
+                                                  quickIndex=qi,quickBytes=qi['bytes'],buildReady=True))
+                                    return
+                                progress(dict(autoRepair=mode,quickIndex=qi,message='发现未完成的索引，正在自动补建…'))
+                            fast_view.check(self.halt.is_set)
                             ids=[batch['id']] if batch['added'] else []
-                            if prepare_only and body.get('quickOnly') and fast_view.view(db):
-                                import quick_index
-                                qi=quick_index.build(db,self.halt.is_set,progress,force=body.get('rebuildQuick') is True)
-                                progress(dict(quickBytes=qi['bytes'],workers=0))
-                                extra=dict(seconds=round(time.monotonic()-self.started,2))
+                            if mode=='quick' or (prepare_only and body.get('quickOnly') and fast_view.view(db)):
+                                started=time.monotonic()
+                                qi=quick_index.build(db,self.halt.is_set,progress,
+                                    force=prepare_only and body.get('rebuildQuick') is True)
+                                extra=dict(seconds=round(time.monotonic()-started,2))
                             else:
                                 extra=maintenance.prepare(db,self.index,key,ids,self.halt,progress,self.snapshot)
+                            qi=quick_index.status(db)
                             issues=extra.get('warnings',[])
-                            done='统计已就绪。' if not issues else '部分加速缓存未完成，可点击补建。'+' / '.join(issues)
+                            if not qi['ready'] or (duplicate and plan(qi)):
+                                issues.append('索引尚未覆盖完整牌库。')
+                            done='索引已自动补建并核对。' if duplicate else '统计已就绪。'
+                            if issues:done='部分加速缓存未完成，可点击补建。'+' / '.join(issues)
                             progress(dict(stage='end',message=done+batch['message'],buildSeconds=extra.get('seconds',0),
-                                buildTimings=extra.get('timings',{}),capacity=extra.get('capacity'),buildReady=not issues))
+                                quickIndex=qi,quickBytes=qi['bytes'],workers=0,buildTimings=extra.get('timings',{}),
+                                capacity=extra.get('capacity'),buildReady=not issues))
                         except InterruptedError:
                             progress(dict(stage='end',buildReady=False,message='手牌已保留。已停止统计构建，随时可补建。'))
                         except Exception as exc:
@@ -436,7 +455,7 @@ class Workspace:
             except Exception as exc:progress(dict(message='发布失败。'+str(exc)[:550],added=0))
             finally:
                 with self.gate:
-                    if state=='done' and (self.task.get('added') or prepare_only):
+                    if state=='done' and (self.task.get('added') or prepare_only or self.task.get('autoRepair')):
                         self.epoch+=1
                         self.lines.clear();self.profiles.clear();self.summary.clear()
                     if (state=='done' and not prepare_only and batch.get('added',0)>0

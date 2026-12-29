@@ -21,7 +21,7 @@ Choose **简体中文** in the guide or change **Settings → Interface language
 
 Open **Check for updates** in the sidebar. The app checks the public GitHub release daily by default. Disable this in the same panel for offline use. Only a user-initiated install downloads the Windows release. Checks do not send hands or statistics. The installer checks GitHub's SHA-256 digest, keeps the local library, backs up replaced files and restarts. Users of 1.0.0 and 1.0.1 must upgrade manually once. Close the old app first, back up its complete `local` folder, extract the new build to a separate writable folder and copy `local` next to `Euboulia.exe`.
 
-Imports automatically build a compact action index. For an existing database, use **Libraries & Import → Build quick index**. For an interrupted import that already committed the hands, start with **Build stats index**. No need to import those hands again. Index size is shown after the build. A test library of 78.87 million hands needed 1.33 GB of extra disk space. Your data and available memory affect size and speed. Loading cold files can take longer than subsequent queries.
+Imports automatically build a compact action index. In 1.0.3, even a duplicate-only import checks for interrupted indexing. Missing indexes are rebuilt automatically. If only the quick index is missing, existing stats are reused. If you stop a repair, the hands stay in the library. Reimport the same file or choose **Build stats index** to resume. For an existing database, use **Libraries & Import → Build quick index**. For an interrupted import that already committed the hands, start with **Build stats index**. No need to import those hands again. Index size is shown after the build. A test library of 78.87 million hands needed 1.33 GB of extra disk space. Your data and available memory affect size and speed. Loading cold files can take longer than subsequent queries.
 
 ## Line Analysis and replay
 
@@ -57,7 +57,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.2。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.3。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
 首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
 
@@ -73,7 +73,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 左下角「检查更新」默认每日向 GitHub 查询一次公开版信息，可关闭。不会上传牌谱或统计，确认安装时才下载 Windows 包，核对 GitHub 的 SHA-256 摘要、保留本地牌库、备份被替换的文件并重启。1.0.0 和 1.0.1 需要先手动升级一次。关闭旧版并备份整个 `local` 目录，解压新版至新的可写目录，首次启动前将 `local` 复制到新版 `Euboulia.exe` 旁。
 
-导入后自动构建快捷筛选索引。旧库在「牌库管理与导入 → 补建快捷索引」启用。若上次已入库但构建中断，先点「补建统计索引」，无需重导已入库的手牌。界面显示实际索引大小。7,887 万手样本额外占用约 1.33 GB，具体大小因牌谱而异，冷盘首次读取可能比后续查询慢。
+导入后自动构建快捷筛选索引。1.0.3 起，即使全部手牌重复，也会核对索引并自动补建缺失项。只缺快捷索引时复用已有统计。中途停止会保留手牌，重新导入同一份牌谱或点「补建统计索引」即可继续。旧库在「牌库管理与导入 → 补建快捷索引」启用。若上次已入库但构建中断，先点「补建统计索引」，无需重导已入库的手牌。界面显示实际索引大小。7,887 万手样本额外占用约 1.33 GB，具体大小因牌谱而异，冷盘首次读取可能比后续查询慢。
 
 首次成功新增手牌并完成统计后，自动进入 11 节复盘教学。在左下角「使用教程 → 2 · 导入后」随时重看。仅导入重复手牌或补建索引不会触发。
 
