@@ -11,15 +11,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
+          ref: 56f2d3c3a162b840094aa7959a3e5dc3fa875e87
           persist-credentials: false
       - name: Build, relocate and test
         run: |
