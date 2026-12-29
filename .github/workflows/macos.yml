@@ -11,10 +11,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15
+          - runner: macos-26
             arch: arm64
           - runner: macos-26-intel
-            arch: x86_64
+            arch: arm64
+            variant: -cross
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
@@ -25,11 +26,11 @@ jobs:
         env:
           EUBOULIA_MAC_ARCH: ${{ matrix.arch }}
         run: |
-          test "$(uname -m)" = "$EUBOULIA_MAC_ARCH"
+          if [[ -z "${{ matrix.variant }}" ]]; then test "$(uname -m)" = "$EUBOULIA_MAC_ARCH"; fi
           bash tools/package-macos.sh
       - uses: actions/upload-artifact@v6
         with:
-          name: Euboulia-macOS-${{ matrix.arch }}
+          name: Euboulia-macOS-${{ matrix.arch }}${{ matrix.variant }}
           path: out/Euboulia-macOS-${{ matrix.arch }}.zip
           if-no-files-found: error
           compression-level: 0
