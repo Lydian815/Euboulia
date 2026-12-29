@@ -5,10 +5,10 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from locations import data_folder,language
 
 
-def mac_picker(folder,title):
+def mac_prompt(folder):
     # Avoid asking for Automation access to Finder or System Events.
     command='choose folder' if folder else 'choose file'
-    script=f'''on run argv
+    return f'''on run argv
     activate
     try
         return POSIX path of ({command} with prompt (item 1 of argv))
@@ -16,7 +16,10 @@ def mac_picker(folder,title):
         return ""
     end try
 end run'''
-    return subprocess.check_output(['/usr/bin/osascript','-e',script,title],
+
+
+def mac_picker(folder,title):
+    return subprocess.check_output(['/usr/bin/osascript','-e',mac_prompt(folder),title],
                                     encoding='utf-8').rstrip('\r\n')
 
 

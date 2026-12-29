@@ -1,8 +1,16 @@
 export const english=document.documentElement.lang==='en'
+export const macOS=document.documentElement.dataset.desktop==='mac'
+export const macHome='~/Library/Application Support/Euboulia'
 export const brand=english?'Euboulia':'Euboulia · 良谋'
 export function tr(zh){return english?(messages[zh]??zh):zh}
 export const libraryLabel=name=>name==='本地牌库'?tr(name):name
 const messages={
+ "退出 Euboulia":"Quit Euboulia",
+ "退出 Euboulia 并断开所有标签页？":"Quit Euboulia and disconnect all tabs?",
+ "仍有任务正在运行，请在完成后退出。":"A task is still running. Quit when it finishes.",
+ "已退出，可关闭本标签页。":"Euboulia has quit. You can close this tab.",
+ "在访达中显示":"Show in Finder",
+ "请先退出 Euboulia，再备份整个文件夹。":"Quit Euboulia before backing up the entire folder.",
  "线路分析":"Line Analysis",
  "使用教程":"Getting started",
  "设置":"Settings",

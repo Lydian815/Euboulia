@@ -1,5 +1,5 @@
 import {S, $, api, btn, close, dialog, go, toast, top} from './app.js'
-import {brand, english, tr} from './i18n.js'
+import {brand, english, tr, macOS, macHome} from './i18n.js'
 import {library} from './library.js'
 
 const pick=(zh,en)=>english?en:zh
@@ -41,7 +41,8 @@ const intro=[
   title:pick('找到一手牌，按街回放','Replay a hand street by street'),
   text:pick('在「手牌记录」输入 # 加完整牌号，或输入 AKs、22 等起手牌。点击结果，依次查看翻前、翻牌、转牌和河牌的行动。','Search Hand History with # followed by a full hand ID, or enter a starting hand such as AKs or 22. Open a result and step through each street.'),
   action:pick('点「牌桌回放」播放或暂停，也可拖动进度或直接跳街。在「线路分析」点步骤序号设定目标，运行后展开「手牌明细」，可直接回到目标动作。','Use Table replay to play, pause, seek or jump streets. In Line Analysis, click a step number to set your target. Run the line and expand Hand list to replay that decision.'),
-  note:pick('左下角「使用教程」可随时重看。换电脑时先退出软件，再备份整个 local 文件夹。','Reopen this guide at the bottom left. Before moving computers, quit the app and back up the entire local folder.'),
+  note:macOS?pick('可在左下角重看教程。迁移前点「设置」旁的电源键退出，再备份整个 ','Reopen the guide at the bottom left. Use the power button next to Settings to quit before backing up ')+macHome:
+   pick('左下角「使用教程」可随时重看。换电脑时先退出软件，再备份整个 local 文件夹。','Reopen this guide at the bottom left. Before moving computers, quit the app and back up the entire local folder.'),
   route:'/hands'
  }
 ]
@@ -49,7 +50,7 @@ function example(step){
  const examples=[
   ['TXT / ZIP','import','library'],['Hero','layers','group'],['BB','chart','EV'],['Base + Extra','date','bb/100'],
   ['Hero','sliders','BB'],['BB','flow','BTN · 3-Bet'],['X · B','flow','C · X'],['VPIP','layout','PFR'],
-  ['CO','bars','BTN'],['A♠ K♠','cards','▶'],['local','database','backup']
+  ['CO','bars','BTN'],['A♠ K♠','cards','▶'],[macOS?'Euboulia':'local','database','backup']
  ]
  const [a,i,b]=examples[step]
  const label=x=>({library:pick('本地牌库','Library'),group:pick('分组','Group'),backup:pick('备份','Backup')})[x]||x
@@ -98,7 +99,8 @@ const tour=[
   '收藏关键手牌，之后可以只看收藏。','Star interesting hands and filter to favorites later.'],
  ['settings','/hands','导出与备份','Export & backup','留好牌库，随时回来复盘','Keep your data and return to review',
   '在手牌记录里核对范围后导出。导出的记录可能含有牌号和玩家名，分享前请检查。','Check the sample before exporting hands. Review exports for player names and hand IDs before sharing.',
-  '左下角「设置」切换中英文。在「检查更新」可关闭每日检查。升级前备份整个 local 文件夹。旧库可在导入页补建快捷索引。','Switch languages in Settings. Disable daily checks in Check for updates. Back up local before upgrading. For older libraries, build the quick index in Libraries & Import.',
+  macOS?'左下角「设置」可切换语言、在访达中打开工作区和退出。升级前退出软件并备份整个工作区。在「检查更新」可关闭每日检查。':'左下角「设置」切换中英文。在「检查更新」可关闭每日检查。升级前备份整个 local 文件夹。旧库可在导入页补建快捷索引。',
+  macOS?'Settings lets you change languages, open your workspace in Finder and quit. Quit before backing up the workspace. Disable daily checks in Check for updates.':'Switch languages in Settings. Disable daily checks in Check for updates. Back up local before upgrading. For older libraries, build the quick index in Libraries & Import.',
   '导出结果不能替代完整牌库备份。','Keep a full library backup in addition to exports.']
 ].map(([icon,route,zh,en,a,b,c,d,e,f,g,h,mode])=>({icon,route,label:pick(zh,en),title:pick(a,b),text:pick(c,d),action:pick(e,f),note:pick(g,h),mode}))
 const guideKey='guide-step'

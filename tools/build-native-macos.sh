@@ -13,8 +13,7 @@ app=$(cd "$1" && pwd -P)
 work=$(mktemp -d "$app/.native.XXXXXXXX")
 trap 'rm -f "$work"/*.dylib; rmdir "$work"' EXIT
 
-zstd=$(brew --prefix zstd)
-if [[ ! -f "$zstd/include/zstd.h" ]]; then
+if ! zstd=$(brew --prefix zstd) || [[ ! -f "$zstd/include/zstd.h" ]]; then
     brew install zstd
     zstd=$(brew --prefix zstd)
 fi
@@ -22,8 +21,7 @@ flags=(-O2 -fPIC -fvisibility=hidden -ffp-contract=off -isysroot "$sdk" -I"$zstd
 # SQLite resolves its extension API from the calling connection. Do not
 # link a second SQLite library or assume Python uses the system SQLite.
 if [[ ! -f "$sdk/usr/include/sqlite3ext.h" ]]; then
-    sqlite=$(brew --prefix sqlite)
-    if [[ ! -f "$sqlite/include/sqlite3ext.h" ]]; then
+    if ! sqlite=$(brew --prefix sqlite) || [[ ! -f "$sqlite/include/sqlite3ext.h" ]]; then
         brew install sqlite
         sqlite=$(brew --prefix sqlite)
     fi

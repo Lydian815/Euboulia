@@ -13,6 +13,10 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <exception>
+#include <functional>
+#include <iterator>
+#include <utility>
 #include <stdexcept>
 #include <numeric>
 #include <queue>

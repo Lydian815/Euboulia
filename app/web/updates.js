@@ -1,4 +1,5 @@
 import {btn,esc,dialog,toast} from './app.js'
+import {macOS,macHome} from './i18n.js'
 const L=(zh,en)=>document.documentElement.lang==='en'?en:zh
 let state={},drawer,started=false,seen='',timer,sequence=0,closing=false
 const label=()=>state.state==='downloading'?L('正在下载','Downloading')+' '+percent()+'%':
@@ -19,6 +20,15 @@ function reason(code){
   exists:L('目标目录已存在，请保留或移走该目录。','The target directory already exists.'),
   failed:L('下载或安装未完成。检查网络及目录权限后重试。','Could not complete the download or installation. Check the connection and folder permissions.')
  })[code]||String(code)
+}
+function macDownload(s){
+ const root='https://github.com/Lydian815/Euboulia/releases/'
+ const arch=['arm64','x86_64'].includes(s.arch)?s.arch:''
+ const direct=s.available&&s.download&&arch&&/^\d{1,6}\.\d{1,6}\.\d{1,6}$/.test(s.latest)
+ const path=direct?'download/v'+s.latest+'/Euboulia-macOS-'+arch+'.zip':'latest'
+ const label=direct?L('下载 macOS 版','Download for macOS')+' · '+(arch==='arm64'?'Apple silicon':'Intel'):
+  L('GitHub 发行页','GitHub Releases')
+ return `<a class="btn mac-download ${direct?'solid':''}" href="${root+path}" target="_blank" rel="noopener noreferrer">${icon('arrowout',15)}${label}</a>`
 }
 function draw(){
  const button=document.querySelector('[data-act=updates]')
@@ -44,11 +54,12 @@ function draw(){
  ${s.state==='downloading'?`<progress value="${percent()}" max="100" style="width:100%"></progress>`:''}
  ${s.latest?`<p>GitHub · Lydian815/Euboulia · v${esc(s.latest)} ${s.size?' · '+(s.size/1e6).toFixed(1)+' MB':''}</p>`:''}</div>
  ${s.installed?' <p style="overflow-wrap:anywhere">'+esc(s.installed)+'</p>':''}
- <p>${pro?L('此处仅检查公开免费版。新版本会安装到独立目录，不会覆盖当前程序或共用牌库。','Public releases install side by side, with a separate library. This copy stays intact.'):
+ <p>${macOS?L('从 GitHub 下载适合这台 Mac 的 ZIP。解压后退出 Euboulia，再替换「应用程序」中的 Euboulia.app。牌库单独保存在 ','Download the ZIP for this Mac from GitHub. Unzip it, quit Euboulia and replace Euboulia.app in Applications. Your libraries stay in ')+macHome:
+ pro?L('此处仅检查公开免费版。新版本会安装到独立目录，不会覆盖当前程序或共用牌库。','Public releases install side by side, with a separate library. This copy stays intact.'):
  L('只下载官方稳定版并核对 SHA-256。安装时自动退出并重启，保留 local 牌库和旧版程序备份。','Only official stable releases are downloaded and verified with SHA-256. Installation restarts the app, keeps local data and backs up the previous program files.')}</p>
- ${s.supported===false?'<small>'+L('请通过桌面程序 Euboulia.exe 安装。','Open Euboulia.exe to install updates.')+'</small>':''}
+ ${!macOS&&s.supported===false?'<small>'+L('请通过桌面程序 Euboulia.exe 安装。','Open Euboulia.exe to install updates.')+'</small>':''}
  <div class="row">${action('check',L('重新检查','Check now'),!s.available,pending)}
- ${available?action('install',pro?L('单独安装免费版','Install separately'):L('安装并重启','Install and restart'),true):''}
+ ${macOS?macDownload(s):available?action('install',pro?L('单独安装免费版','Install separately'):L('安装并重启','Install and restart'),true):''}
  ${s.installed?action('show',L('打开安装目录','Open folder')):''}</div>
  <label style="display:flex;align-items:center;gap:9px"><input type="checkbox" style="width:16px;height:16px;margin:0;accent-color:var(--accent)" data-update-auto ${s.auto?'checked':''} ${pending?'disabled':''}>${L('每日自动检查一次','Check automatically once a day')}</label>
  <small>${L('仅向 GitHub 请求公开版本信息，不上传牌谱、统计或玩家数据。','Checks only request public release information. No hands, stats or player data are sent.')}</small>

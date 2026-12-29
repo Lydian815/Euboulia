@@ -123,9 +123,10 @@ def main():
 
 
 if __name__=='__main__':
+    headless='--no-browser' in sys.argv
     try:main()
     except Exception:
-        if '--no-browser' not in sys.argv:
+        if not headless:
             subprocess.run(['/usr/bin/osascript','-e',
                 'display alert "Euboulia" message "Could not open the app. Check your workspace and permissions. 请检查牌库目录及读写权限。"'])
         raise

@@ -10,6 +10,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <stdexcept>
 #include <memory>
 #include <zstd.h>

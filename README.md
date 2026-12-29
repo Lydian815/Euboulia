@@ -1,14 +1,20 @@
 # Euboulia · 良谋
 
-[**Download for Windows x64 · 下载 Windows 版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [简体中文](#中文说明) · [Release files](https://github.com/Lydian815/Euboulia/releases/latest) · [GPL-3.0](LICENSE)
+[**Download for Windows x64 · 下载 Windows 版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [Mac · Apple Silicon](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-macOS-arm64.zip) · [Mac · Intel](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-macOS-x86_64.zip) · [简体中文](#中文说明) · [Release files](https://github.com/Lydian815/Euboulia/releases/latest) · [GPL-3.0](LICENSE)
 
 ![Euboulia free poker tracker](posters/en/00-cover.png)
 
-Euboulia 1.1.0 is a local cash game review tool for Windows x64. It supports GG, WPK (PKNG and PMS) and English PokerStars no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
+Euboulia 1.1.0 is a local cash game review tool for Windows x64 and macOS 15 or later. It supports GG, WPK (PKNG and PMS) and English PokerStars no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
 
 Free to use, with no subscription or sign-in. The application runs locally and keeps your hand histories on your PC.
 
-## Getting started
+## macOS
+
+Download the ZIP for your processor, extract it and drag **Euboulia.app** to Applications. Opening it starts the local service and opens the interface in your default browser. The runtime is included. The app uses an ad hoc signature and has not been notarized by Apple. Gatekeeper may block the first launch. Verify the archive against the release checksums before deciding whether to allow it in **System Settings → Privacy & Security**.
+
+Quit Euboulia before backing up ~/Library/Application Support/Euboulia. On macOS use **Check for updates** to find a new release, quit the app and replace the application bundle. To build locally on a Mac with Xcode Command Line Tools and Homebrew, run `bash tools/package-macos.sh`. The build verifies a pinned CPython archive, compiles the native libraries, packages the app and runs tests on a relocated copy.
+
+## Windows
 
 1. Extract `Euboulia-Win64.zip` into a writable folder and run `Euboulia.exe`. Microsoft Edge WebView2 Runtime is required.
 2. The first launch opens a five-step guide in English. Use **Next**, the chapter list or the arrow keys. Press Esc to dismiss it. Reopen **Getting started** above **Libraries & Import** at any time.
@@ -34,7 +40,7 @@ In **Library management → New WPK / PokerStars library**, choose a TXT file, Z
 
 ## Updates and quick index
 
-Open **Check for updates** in the sidebar. The app checks the public GitHub release daily by default. Disable this in the same panel for offline use. Only a user-initiated install downloads the Windows release. Checks do not send hands or statistics. The installer checks GitHub's SHA-256 digest, keeps the local library, backs up replaced files and restarts. Users of 1.0.0 and 1.0.1 must upgrade manually once. Close the old app first, back up its complete `local` folder, extract the new build to a separate writable folder and copy `local` next to `Euboulia.exe`.
+On Windows, open **Check for updates** in the sidebar. The app checks the public GitHub release daily by default. Disable this in the same panel for offline use. Only a user-initiated install downloads the Windows release. Checks do not send hands or statistics. The installer checks GitHub's SHA-256 digest, keeps the local library, backs up replaced files and restarts. Users of 1.0.0 and 1.0.1 must upgrade manually once. Close the old app first, back up its complete `local` folder, extract the new build to a separate writable folder and copy `local` next to `Euboulia.exe`.
 
 Imports automatically build a compact action index. In 1.0.3, even a duplicate-only import checks for interrupted indexing. Missing indexes are rebuilt automatically. If only the quick index is missing, existing stats are reused. If you stop a repair, the hands stay in the library. Reimport the same file or choose **Build stats index** to resume. For an existing database, use **Libraries & Import → Build quick index**. For an interrupted import that already committed the hands, start with **Build stats index**. No need to import those hands again. Index size is shown after the build. A test library of 78.87 million hands needed 1.33 GB of extra disk space. Your data and available memory affect size and speed. Loading cold files can take longer than subsequent queries.
 
@@ -76,11 +82,11 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ## 中文说明
 
-[**下载 Windows x64 免安装版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [性能对比](posters/zh/01-resources.png) · [2,200 万手实测](posters/zh/02-zip.png) · [大库筛选](posters/zh/04-filters.png)
+[**下载 Windows x64 免安装版**](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-Win64.zip) · [Mac · Apple Silicon](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-macOS-arm64.zip) · [Mac · Intel](https://github.com/Lydian815/Euboulia/releases/latest/download/Euboulia-macOS-x86_64.zip) · [性能对比](posters/zh/01-resources.png) · [2,200 万手实测](posters/zh/02-zip.png) · [大库筛选](posters/zh/04-filters.png)
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.1.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 与 macOS 15 及以上版本的本地现金桌复盘工具，当前版本为 1.1.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
 首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
 
@@ -88,7 +94,9 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 点击左侧「设置」选择简体中文或 English，保存后刷新当前页。语言偏好保存在本机 `local/language.txt`，适用于所有牌库。玩家名、分组名和原始牌谱保持原样。
 
-将 `Euboulia-Win64.zip` 完整解压到有写入权限的目录，双击 `Euboulia.exe`。系统需要 Microsoft Edge WebView2 运行时。应用使用本机回环地址，牌库、缓存和窗口配置保存在同级 `local` 文件夹。备份时请退出应用再复制整个文件夹。请勿将使用过的目录当作安装包分发。
+**Mac 安装**　按芯片选择 Apple Silicon 或 Intel 压缩包。解压后将 Euboulia.app 拖入「应用程序」，双击后会在默认浏览器打开本机界面。软件内置运行环境，使用本地签名，未经 Apple 公证，首次打开可能被系统拦截。请先核对发行页 SHA-256 校验值，再决定是否在「系统设置 → 隐私与安全性」允许打开。Mac 版可检查更新，需退出应用后手动替换应用程序。牌库在 `~/Library/Application Support/Euboulia`，备份前请退出应用。
+
+**Windows 安装**　将 `Euboulia-Win64.zip` 完整解压到有写入权限的目录，双击 `Euboulia.exe`。系统需要 Microsoft Edge WebView2 运行时。应用使用本机回环地址，牌库、缓存和窗口配置保存在同级 `local` 文件夹。备份时请退出应用再复制整个文件夹。请勿将使用过的目录当作安装包分发。
 
 进入「牌库管理与导入」，选择文件或目录，检查来源名称后开始导入。普通 GG 库支持 GG 英文 `Poker Hand #` 格式的无限注德州扑克现金桌牌谱。目录递归读取 TXT 和 CSV，也可以直接选择单个 ZIP 或嵌套 ZIP。CSV 使用 UTF-8，每行的 `raw` 存放整手原文，`account_ids` 可选。来源名称只用于区分数据，修改名称不会转换牌谱格式。
 
@@ -98,7 +106,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 翻前统计覆盖各种尺寸的完整开池。3Bet 只计有加注权的机会。前注和抓盲不算主动入池。WPK 经核实的空位保留物理位置，缺席者不计机会。WPK 和 PokerStars 的摊牌相关指标包含多人底池，GG 采用翻后单挑的单次加注池和 3Bet 底池。
 
-左下角「检查更新」默认每日向 GitHub 查询一次公开版信息，可关闭。不会上传牌谱或统计，确认安装时才下载 Windows 包，核对 GitHub 的 SHA-256 摘要、保留本地牌库、备份被替换的文件并重启。1.0.0 和 1.0.1 需要先手动升级一次。关闭旧版并备份整个 `local` 目录，解压新版至新的可写目录，首次启动前将 `local` 复制到新版 `Euboulia.exe` 旁。
+Windows 版左下角「检查更新」默认每日向 GitHub 查询一次公开版信息，可关闭。不会上传牌谱或统计，确认安装时才下载 Windows 包，核对 GitHub 的 SHA-256 摘要、保留本地牌库、备份被替换的文件并重启。1.0.0 和 1.0.1 需要先手动升级一次。关闭旧版并备份整个 `local` 目录，解压新版至新的可写目录，首次启动前将 `local` 复制到新版 `Euboulia.exe` 旁。
 
 导入后自动构建快捷筛选索引。1.0.3 起，即使全部手牌重复，也会核对索引并自动补建缺失项。只缺快捷索引时复用已有统计。中途停止会保留手牌，重新导入同一份牌谱或点「补建统计索引」即可继续。旧库在「牌库管理与导入 → 补建快捷索引」启用。若上次已入库但构建中断，先点「补建统计索引」，无需重导已入库的手牌。界面显示实际索引大小。7,887 万手样本额外占用约 1.33 GB，具体大小因牌谱而异，冷盘首次读取可能比后续查询慢。
 

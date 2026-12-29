@@ -116,6 +116,12 @@ hr{border:0;border-top:1px solid var(--stroke);width:100%}summary{cursor:pointer
 .sand .player-name:hover{text-decoration:underline}
 
 .settings-nav{margin-bottom:5px}
+.mac-settings{display:flex;gap:6px;align-items:center;margin-bottom:5px}
+.mac-settings .settings-nav{margin:0;flex:1}
+.mac-settings .ib:hover{color:var(--accent)}
+.folded .mac-settings{flex-direction:column}
+.folded .mac-settings .settings-nav{flex:none}
+.btn.mac-download{display:inline-flex;align-items:center;text-decoration:none;gap:6px;border-radius:var(--r)}
 .settings-brand{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;align-items:center;padding:4px 0 16px;border-bottom:1px solid var(--stroke)}
 .settings-brand .mark{grid-row:span 2;width:36px;height:36px}
 .settings-brand strong{font:600 20px var(--serif)}

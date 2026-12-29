@@ -1,4 +1,4 @@
-import {tr,brand,english,libraryLabel} from './i18n.js'
+import {tr,brand,english,libraryLabel,macOS,macHome} from './i18n.js'
 import {renderAnalysis} from './quick.js'
 import {updateButton,showUpdates,startUpdates} from './updates.js'
 import {resumeGuide,showGuide} from './guide.js'
@@ -186,11 +186,12 @@ export function go(page,preset){
  S.preset=preset;render()
 }
 function rail(){
+ const settingsButton=btn('settings',icon('settings')+'<span>'+tr("设置")+'</span>','','import-nav settings-nav',`title="${tr("设置")}" aria-label="${tr("设置")}"`)
  const link=([p,t,i])=>btn('go',icon(i,19)+`<span>${t}</span>`,p,p===S.page?'chosen':'',`title="${t}" aria-label="${t}"${p===S.page?' aria-current="page"':''}`)
  return `<aside class="rail"><div class="brand-row"><span class="brand" title="${esc(S.meta.version)}">${emblem()}<b>Euboulia${english?"":"<small>良谋</small>"}</b></span>${ib('rail','window',tr("收起侧栏"))}</div>${ib('rail','window',tr("展开侧栏"),'','rail-toggle')}
  <nav class="main-nav">${nav.map(link).join('')}</nav>
  <div class="rail-presets"><div class="save-head"><small>${tr("常用筛选")}</small>${ib('save','plus',tr("保存当前筛选"))}</div>${S.saved.slice(0,3).map((x,i)=>`<div class="bookmark">${btn('saved',icon('bookmark',16)+`<span>${esc(x.name)}</span>`,i,'')}${ib('remove','close',tr("移除"),i)}</div>`).join('')||btn('save',tr("＋ 保存当前范围"),'','quiet')}${S.saved.length>3?btn('more',tr("查看全部"),'','quiet'):''}</div>
- <div class="rail-bottom">${updateButton()}${btn('settings',icon('settings')+'<span>'+tr("设置")+'</span>','','import-nav settings-nav',`title="${tr("设置")}" aria-label="${tr("设置")}"`)}
+ <div class="rail-bottom">${updateButton()}${macOS?`<div class="mac-settings">${settingsButton}${ib('mac-quit','power',tr('退出 Euboulia'))}</div>`:settingsButton}
  ${btn('guide',icon('guide')+'<span>'+tr("使用教程")+'</span>','','import-nav guide-nav',`title="${tr("使用教程")}" aria-label="${tr("使用教程")}"`)}
  ${btn('library',icon('import')+`<span id="job-label">${tr("牌库管理与导入")}</span>`,'','import-nav',`title="${tr("切换、新建、删除牌库或导入手牌")}"`)}
  ${btn('info',`<span class="avatar">${icon('spade')}</span><span class="stack"><b>${tr("本地工作区")}</b><small>${esc(libraryLabel(S.meta.name)||tr("尚未开库"))}</small></span>${icon('chevs',15)}`,'','profile',`title="${tr("牌库信息")}"`)}</div></aside>`
@@ -198,7 +199,7 @@ function rail(){
 function shell(){
  const s=S.scope
  const hasPlayer=s.subject||s.opponent||s.mode!=='label'
- const playerHint=tr('玩家 · Ctrl K')+(hasPlayer?(english?' · Right-click to return to the pool':' · 右键返回全池'):'')
+ const playerHint=tr('玩家 · Ctrl K').replace('Ctrl',macOS?'⌘':'Ctrl')+(hasPlayer?(english?' · Right-click to return to the pool':' · 右键返回全池'):'')
  $('#root').innerHTML=`<div class="sand layout ${S.fold?'folded':''}">${rail()}<main>
  <div class="topbar"><div class="crumb">${ib('rail','menu',tr("导航"),'','on-small')}<strong>${pageName(S.page)}</strong>${icon('right',14)}${btn('library',`<span>${esc(libraryLabel(S.meta.name)||tr("未开库"))}</span>`+icon('down',13),'','data-button')}</div>
  <div class="tools">
@@ -242,19 +243,35 @@ function filters(){
 }
 function more(){
 
- dialog(tr("更多"),`<div class="fields">${btn('info',tr("牌库与身份覆盖"))}${btn('library',tr("管理牌库"))}${btn('save',tr("保存当前范围"))}<h3>${tr("常用筛选")}</h3>${S.saved.map((x,i)=>`<div class="row">${btn('saved',esc(x.name),i)}${ib('remove','erase',tr("移除"),i)}</div>`).join('')||`<small>${tr("尚未保存筛选")}</small>`}<p>${tr("按 Ctrl + K 选择玩家。拖动曲线框选区间，方向键浏览，回车查看手牌。")}</p></div>`)
+ dialog(tr("更多"),`<div class="fields">${btn('info',tr("牌库与身份覆盖"))}${btn('library',tr("管理牌库"))}${btn('save',tr("保存当前范围"))}<h3>${tr("常用筛选")}</h3>${S.saved.map((x,i)=>`<div class="row">${btn('saved',esc(x.name),i)}${ib('remove','erase',tr("移除"),i)}</div>`).join('')||`<small>${tr("尚未保存筛选")}</small>`}<p>${tr("按 Ctrl + K 选择玩家。拖动曲线框选区间，方向键浏览，回车查看手牌。").replace('Ctrl',macOS?'⌘':'Ctrl')}</p></div>`)
+}
+function macTools(){
+ return `<p>${tr("本地工作区")} · ${macHome}</p><small>${tr("请先退出 Euboulia，再备份整个文件夹。")}</small>
+ <div class="row">${btn('mac-folder',tr('在访达中显示'))}${btn('mac-quit',icon('power',16)+tr('退出 Euboulia'))}</div>`
 }
 function settings(){
  const language=english?'en':'zh-CN'
  const intro=english?'εὐβουλία · Good deliberation':'εὐβουλία · 好的考虑'
  dialog(tr("设置"),`<div class="fields">
  <div class="settings-brand">${emblem()}<strong>${brand}</strong><small>${intro}</small></div>
+ ${macOS?macTools():''}
  <label>${tr("界面语言")}<select id="language" autofocus>${options([['zh-CN','简体中文'],['en','English']],language)}</select></label>
  <small>${tr("保存后将刷新当前页面，所有牌库共用此设置。")}</small>
  <small>${esc(S.meta.version)}</small></div>`,btn('close',tr("取消"))+btn('save-settings',tr("保存设置"),'','btn solid'))
 }
 async function action(a,v,b){
  if(a==='updates')return showUpdates()
+ if(macOS&&a==='mac-folder')return api('desktop',{action:'folder'})
+ if(macOS&&a==='mac-quit'){
+  if(!confirm(tr('退出 Euboulia 并断开所有标签页？')))return
+  const result=await api('desktop',{action:'quit'})
+  if(result.busy)return toast(tr('仍有任务正在运行，请在完成后退出。'))
+  if(result.quitting){
+   macChannel?.postMessage('quit')
+   quitPage()
+  }
+  return
+ }
  if(a==='clear-scope')return clearScope(b.closest('[data-scope-key]').dataset)
  if(a==='player-pool'&&b.classList.contains('pool-x'))return clearScope({scopeKey:'subject'})
  switch(a){
@@ -341,7 +358,8 @@ async function boot(){
  try{
  S.meta=await api('meta')
  if(S.meta.recovery){
-  $('#root').innerHTML=empty(`<b>${tr("牌库保护模式")}</b><br>`+esc(S.meta.recovery)+`<br><br>${tr("已暂停本次会话中的读写和导入。请先退出Euboulia，备份整个 local 文件夹。")}<br>${tr("使用原来的工作台，或在另一个文件夹恢复一份完整备份后重新启动。")}<br>${tr("workspace.previous.json 只备份牌库清单，不包含任何手牌。")}`)
+  const backup=macOS?macTools():`${tr("已暂停本次会话中的读写和导入。请先退出Euboulia，备份整个 local 文件夹。")}<br>${tr("使用原来的工作台，或在另一个文件夹恢复一份完整备份后重新启动。")}`
+  $('#root').innerHTML=empty(`<b>${tr('牌库保护模式')}</b><br>${esc(S.meta.recovery)}<br><br>${backup}<br>${tr('workspace.previous.json 只备份牌库清单，不包含任何手牌。')}`)
   return
  }
  if(!location.hash&&location.pathname==='/'&&pageName(read('page','')))S.page=read('page','')
@@ -374,5 +392,24 @@ async function boot(){
   toast(({trash:tr("已移入最近删除，可随时恢复"),restore:tr("已恢复到我的牌库"),purge:tr("本地牌库已永久删除")})[action])
  }
  }catch(e){$('#root').innerHTML=empty(tr("无法连接本地牌库。")+esc(e.message),btn('reload',tr("重新连接")));$('[data-act=reload]').onclick=()=>location.reload()}
+}
+let macChannel
+function quitPage(){
+ controller?.abort()
+ close(true)
+ document.title=brand
+ $('#root').innerHTML='<div class="boot">'+emblem()+'<b>'+brand+'</b><p>'+tr('已退出，可关闭本标签页。')+'</p></div>'
+}
+if(macOS){
+ // Keep normal navigation, library switches and browser back/forward cache safe.
+ const tabRequest=action=>fetch('/api/desktop',{method:'POST',keepalive:true,headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({action,tab:session})}).catch(()=>{})
+ tabRequest('attach')
+ window.addEventListener('pageshow',e=>{if(e.persisted)tabRequest('attach')})
+ window.addEventListener('pagehide',()=>tabRequest('detach'))
+ if('BroadcastChannel' in window){
+  macChannel=new BroadcastChannel('euboulia')
+  macChannel.onmessage=e=>{if(e.data==='quit')quitPage()}
+ }
 }
 boot()
