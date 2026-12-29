@@ -23,9 +23,11 @@ class BadCache(ValueError):pass
 def api(lib,name,args,ret):
     fn=getattr(lib,name);fn.argtypes=args;fn.restype=ret
 
+QUERY_LIBRARY='euquery_shares'+('.dll' if os.name=='nt' else '.dylib' if sys.platform=='darwin' else '.so')
+
 @lru_cache(maxsize=1)
 def engine():
-    lib=C.CDLL(str(ROOT/'euquery_shares.dll'))
+    lib=C.CDLL(str(ROOT/QUERY_LIBRARY))
     api(lib,'eq_error',[],C.c_char_p)
     api(lib,'eq_make',[P,U,P,U,UP],P)
     api(lib,'eq_free',[P],None)

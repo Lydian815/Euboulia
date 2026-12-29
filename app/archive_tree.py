@@ -161,6 +161,11 @@ def entries(archive,cancel=None,*,metadata=False,counters=None,scratch=None):
 
 @lru_cache(maxsize=12)
 def _inventory(path,stamp,length,scratch):
+    # A normal ZipFile eagerly allocates every ZipInfo, even for preflight.
+    # Check only high-count WPK packages before entering the GG reader.
+    import wpk_archive
+    if wpk_archive.bulk_wpk(path, length):
+        raise ArchiveError('这个大型 ZIP 的前几份牌谱来自 PKNG 或 PMS。请新建 WPK / PokerStars 库导入。')
     total=count=0
     counters=[1,1,0]
     with zipfile.ZipFile(path) as z:

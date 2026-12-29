@@ -28,6 +28,7 @@ class Connection(sqlite3.Connection):
         cache=getattr(self,'ev_cache',None)
         if cache is not None:cache.close()
         super().close()
+    scans=native_rows=multi=False
     v2=False
     speed=False
     reader='legacy'
@@ -40,6 +41,8 @@ def connect(path,*,uri=False):
     if db.execute('PRAGMA user_version').fetchone()[0] in (2,3):
         import frames
         frames.bind(db)
+    elif db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='hand_facts'").fetchone():
+        db.multi=True
     return db
 
 def init(db):
@@ -167,6 +170,12 @@ def parse(text,source='GG',accounts=None,cache=None,*,compact=False,record=None)
         not isinstance(v,str) or not v.strip() for v in accounts.values()) or len(set(accounts.values()))!=len(accounts)):
         raise ValueError('账号映射')
     sequence=sorted(stacks,key=lambda i:(i<int(tb[2]),i))
+    # A recorded but inactive PKNG button still anchors the physical
+    # table. Never insert that player into stacks or fabricate a hand.
+    if source=='WPK' and tb[1].startswith('PKNG') and ' 8-max ' in tb[0] and len(stacks)<8:
+        physical=[int(m[1]) for m in SEAT.finditer(play) if 'sitting out' in m[4]]
+        if len(stacks)+len(physical)==8 and len(set(physical+sequence))==8:
+            sequence=sorted(physical+sequence,key=lambda i:(i<int(tb[2]),i))
     if sequence[0]!=int(tb[2]):
         # Some HD All-in or Fold histories name an empty button seat.
         # Resolve only an unambiguous heads-up deal from the actual posts.
@@ -189,6 +198,7 @@ def parse(text,source='GG',accounts=None,cache=None,*,compact=False,record=None)
         names={n:i for i,(n,_) in stacks.items()}
     positions=['BTN','BB'] if len(sequence)==2 else ['BTN','SB','BB']+['UTG','UTG+1','UTG+2','LJ','HJ','CO'][9-len(sequence):]
     if len(sequence)>=6:positions=['BTN','SB','BB','UTG']+['UTG+1','UTG+2','LJ','HJ','CO'][9-len(sequence):]
+    if len(sequence)==8:positions[4]='UTG+1'
     pos=dict(zip(sequence,positions))
     contributed={i:0 for i in stacks};won=contributed.copy()
     folds=set();vol=set();raises=set();decision=set()

@@ -150,7 +150,7 @@ inline Code straight_draw(U ranks,const Cards& b) {
     }
     if(howMany(outs)>1)return DoubleGutshot;
     if(outs)return inside?Gutshot:OneEnded;
-    return backdoor?BackdoorStraight:Unknown;
+    return backdoor?Code(BackdoorStraight):Code(Unknown);
 }
 
 inline void hand_dims(Dims& d,const Cards& b,const Cards& all,U a,U other) {

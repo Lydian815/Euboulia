@@ -1,10 +1,15 @@
-// R4 disposable analytical index. Little-endian x64, no machine-specific ISA.
+// R4 disposable analytical index. Little-endian 64-bit, no machine-specific ISA.
 // Cells contain original cent values and the complete layout. Never round a
 // starting stack to a BB bucket. All offsets are validated before dereference.
 #include <cstdint>
 #include <cstring>
 #include <cmath>
+#ifdef _WIN32
 #include <charconv>
+#else
+#include <locale>
+#include <sstream>
+#endif
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -22,7 +27,7 @@
 #include <zstd.h>
 #include <limits>
 #include "hand_parser.h"
-#define API extern "C" __declspec(dllexport)
+#include "exports.h"
 namespace view {
 using U=uint32_t;using L=uint64_t;using B=unsigned char;using S=std::string;using V=std::string_view;
 constexpr U none=0xffffffffU;
@@ -921,10 +926,21 @@ struct Graph {
 static_assert(sizeof(Point)==48 && sizeof(Graph)==136);
 inline double rounded(double x){
     if(std::abs(x)>=1048576.||x==0)return x;
+#ifdef _WIN32
     char buf[80];
     auto p=std::to_chars(buf,buf+80,x,std::chars_format::fixed,10);
     double y=0;auto z=std::from_chars(buf,p.ptr,y,std::chars_format::fixed);
     return z.ec==std::errc()?y:x;
+#else
+    // Older Apple libc++ lacks floating-point from_chars. Match the fixed
+    // decimal round trip for near-ties, independent of the user's locale.
+    std::stringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(10);
+    text<<std::fixed<<x;
+    double y=0;
+    return text>>y ? y : x;
+#endif
 }
 inline bool lower(double x,double y){
     return x<y && (y-x>1.01e-10 || rounded(x)<rounded(y));

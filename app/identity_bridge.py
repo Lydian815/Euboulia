@@ -39,11 +39,15 @@ stats.hook=lambda db,g:_map_group(db,g,False)
 stats.unhook=lambda db,g:_map_group(db,g,True)
 
 def bind_views(db):
+    if getattr(db,'multi',False):
+        import multi_store
+        multi_store.bind(db)
     if not db.execute('SELECT 1 FROM alias_links LIMIT 1').fetchone():return
+    if getattr(db,'multi',False):db.execute('DROP VIEW temp.seats')
     if getattr(db,'v2',False):db.aliases_active=True
     db.execute("""CREATE TEMP VIEW seats AS SELECT s.hid,coalesce(a.alias,s.pid) AS pid,
         s.seat,s.position,s.cards,s.net,s.showdown,s.ev,s.vpip,s.pfr,s.stack
-        FROM main.seats s LEFT JOIN main.alias_links a ON a.pid=s.pid""")
+        FROM main.seats s LEFT JOIN main.alias_links a ON a.pid=s.pid"""+(" WHERE s.hid IN (SELECT id FROM hands)" if getattr(db,'multi',False) else ""))
     # Materialize just the compact name directory. The explicit primary key prevents
     # a planner reorder from doing a full label scan per seat when aliases are active.
     db.execute("CREATE TEMP TABLE players(id TEXT PRIMARY KEY,name TEXT,source TEXT,kind TEXT) WITHOUT ROWID")
@@ -87,6 +91,11 @@ def scope_for(db,raw,roles=None):
     if set(raw)-fields-scope_filters.FIELDS:raise ValueError('存在未支持的范围字段，已拒绝执行。')
     s=dict(raw)
     scope_filters.validate(s)
+    if getattr(db,'multi',False):
+        if s.get('unit','BB')!='BB':raise ValueError('WPK / PokerStars · BB only')
+        s['_multi']=True
+    elif s.get('currency') or s.get('straddle') is not None:
+        raise ValueError('Currency and straddle amounts require a WPK / PokerStars library.')
     if getattr(db,'v2',False):
         s['_packed']=True
         s['_postings']=True
@@ -106,10 +115,12 @@ def scope_for(db,raw,roles=None):
     for key in ('lo','hi'):
         if s.get(key) is not None and (type(s[key])!=int or s[key]<1):raise ValueError('无效的曲线区间。')
     if s.get('lo') and s.get('hi') and s['lo']>s['hi']:raise ValueError('曲线区间顺序错误。')
-    if not isinstance(s.get('positions',[]),list) or not set(s.get('positions',[]))<={'UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','未知'}:raise ValueError('座位范围无效。')
+    if not isinstance(s.get('positions',[]),list) or not set(s.get('positions',[]))<={'UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST','未知'}:raise ValueError('座位范围无效。')
     def member(v):
         if isinstance(v,dict) and set(v) not in ({'ids'},{'group'}):raise ValueError('身份条件只接受固定名单或一个组版本。')
-        return stats.resolve(db,v,mode,source)
+        # Cash room is a hand-level filter. A mixed-room roster remains
+        # valid when drilling down to a single room, including its rivals.
+        return stats.resolve(db,v,mode,'' if s.get('_multi') else source)
     if s.get('subject')=={'hero':True}:
         if mode!='label':raise ValueError('牌谱 Hero 需要使用显示名口径。')
         s['heroOnly']=True

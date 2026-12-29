@@ -14,7 +14,7 @@ foreach($name in 'WebView2Loader.dll','Microsoft.Web.WebView2.Core.dll','Microso
 if (!(Test-Path "$target/runtime")) { Copy-Item "$deps/runtime" -Destination $target -Recurse }
 Get-ChildItem "$root/app" -File | Where-Object Extension -In '.py','.ico','.cs','.eqt','.ps1' | Copy-Item -Destination $target
 Get-ChildItem "$root/app/web" -File | Where-Object Extension -In '.css','.html','.svg','.png','.js' | Copy-Item -Destination "$target/web"
-foreach ($name in 'LICENSE','README.md') {
+foreach ($name in 'LICENSE','README.md','CASH-FORMATS.md') {
     Copy-Item -LiteralPath "$root/$name" -Destination $target
 }
 New-Item -ItemType Directory -Path "$target/posters" -Force | Out-Null

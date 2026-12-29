@@ -18,12 +18,12 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
-#define API extern "C" __declspec(dllexport)
+#elif defined(__APPLE__)
+#include <CommonCrypto/CommonDigest.h>
 #else
 #include <openssl/sha.h>
-#define API extern "C" __attribute__((visibility("default")))
 #endif
-
+#include "exports.h"
 #include "hand_parser.h"
 namespace {
 using namespace ggparser;
@@ -53,6 +53,10 @@ struct Hash {
         auto* p=reinterpret_cast<unsigned char*>(normalized.data());
 #ifdef _WIN32
         if(BCryptHashData(h,p,static_cast<ULONG>(normalized.size()),0)<0 || BCryptFinishHash(h,digest,32,0)<0)
+            throw std::runtime_error("SHA-256 failed");
+#elif defined(__APPLE__)
+        if(normalized.size()>std::numeric_limits<CC_LONG>::max() ||
+           !CC_SHA256(p,static_cast<CC_LONG>(normalized.size()),digest))
             throw std::runtime_error("SHA-256 failed");
 #else
         if(!SHA256(p,normalized.size(),digest))throw std::runtime_error("SHA-256 failed");

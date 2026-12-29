@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 # Keep this portable copy's worker and native SQL temporary files on the project drive.
 temp_dir=ROOT/'local'/'runtime'/'temp'
-if not (ROOT/'installed.mode').is_file():
+if sys.platform!='darwin' and not (ROOT/'installed.mode').is_file():
     temp_dir.mkdir(parents=True,exist_ok=True)
     for variable in ('TEMP','TMP','TMPDIR','SQLITE_TMPDIR'):
         os.environ[variable]=str(temp_dir)
@@ -13,6 +13,9 @@ import server
 from locations import data_folder
 
 def main():
+    if sys.platform=='darwin':
+        import launch_mac
+        return launch_mac.main()
     if '--managed' not in sys.argv and '--no-browser' not in sys.argv:
         subprocess.Popen([str(ROOT/'Euboulia.exe')],cwd=ROOT)
         return

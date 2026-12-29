@@ -1,4 +1,4 @@
-"""Stable Windows updates. Never read histories or send local state to GitHub."""
+"""Windows installation and macOS release discovery. No hand data goes to GitHub."""
 import ctypes,hashlib,json,os,re,shutil,stat,subprocess,sys,threading,time,uuid,zipfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -8,6 +8,11 @@ ROOT=Path(__file__).resolve().parent
 REPO='Lydian815/Euboulia'
 API=f'https://api.github.com/repos/{REPO}/releases/latest'
 ASSET='Euboulia-Win64.zip'
+MAC=sys.platform=='darwin'
+if MAC:
+    import platform
+    ARCH=platform.machine()
+    MAC_ASSET=f'Euboulia-macOS-{ARCH}.zip' if ARCH in ('arm64','x86_64') else ''
 MAX_ZIP=200<<20
 MAX_INSTALL=600<<20
 REQUIRED={'Euboulia.exe','runtime/python.exe','web/index.html','web/app.js','release_info.py',
@@ -48,6 +53,13 @@ def latest():
     tag=rel['tag_name']
     check(tag.startswith('v'))
     version(tag[1:])
+    if MAC:
+        # Manual download only. Build the URL from our own repository and architecture.
+        url=f'https://github.com/{REPO}/releases/download/{tag}/{MAC_ASSET}'
+        assets=[x for x in rel['assets'] if x['name']==MAC_ASSET and x['state']=='uploaded']
+        if not MAC_ASSET or not assets:return dict(tag=tag[1:],url='',size=0)
+        check(len(assets)==1 and assets[0]['browser_download_url']==url and assets[0]['size']>0)
+        return dict(tag=tag[1:],url=url,size=assets[0]['size'])
     assets=[x for x in rel['assets'] if x['name']==ASSET and x['state']=='uploaded']
     check(len(assets)==1)
     asset=assets[0]
@@ -173,9 +185,9 @@ class Manager:
         from release_info import SEMVER
         self.home=home
         self.ws=workspace
-        self.private='-' in SEMVER or (ROOT/'ai_hub.py').exists() or (ROOT/'installed.mode').exists()
+        self.private=not MAC and ('-' in SEMVER or (ROOT/'ai_hub.py').exists() or (ROOT/'installed.mode').exists())
         self.current=SEMVER
-        self.supported=self.private or (managed and os.getenv('EUBOULIA_DESKTOP_UPDATES')=='1' and home==ROOT/'local' and home.resolve()==home)
+        self.supported=not MAC and (self.private or (managed and os.getenv('EUBOULIA_DESKTOP_UPDATES')=='1' and home==ROOT/'local' and home.resolve()==home))
         self.lock=threading.RLock()
         self.state='idle'
         self.problem=''
@@ -194,7 +206,7 @@ class Manager:
                 self.latest=tag
         except (ValueError,OSError):pass
         result=home/'update-result'
-        if not self.private and result.exists() and home.resolve()==ROOT/'local':
+        if not MAC and not self.private and result.exists() and home.resolve()==ROOT/'local':
             try:
                 status,name=result.read_text('ascii').split()
                 if status=='ok':discard(home/name)
@@ -211,10 +223,13 @@ class Manager:
         return ROOT.parent/('Euboulia-Free-'+self.latest)
 
     def snapshot(self,error=''):
-        return dict(state=self.state,private=self.private,current=self.current,latest=self.latest,
+        result=dict(state=self.state,private=self.private,current=self.current,latest=self.latest,
                     available=self.newer(),checked=self.checked,auto=self.auto,supported=self.supported,
                     error=error or self.problem,size=self.release['size'] if self.release else 0,
                     done=self.done,installed=self.installed)
+        if MAC:
+            result.update(platform='mac',arch=ARCH,download=bool(self.release and self.release['url']))
+        return result
 
     def progress(self,n):
         with self.lock:self.done=n
@@ -230,7 +245,7 @@ class Manager:
                 self.checked=int(time.time())
                 try:(self.home/'update-check').write_text(self.latest+' '+str(self.checked),'ascii')
                 except OSError:pass
-                if not install or not self.newer():
+                if MAC or not install or not self.newer():
                     self.state='idle'
                     return
             check(shutil.disk_usage(self.home).free>release['size']+800*1024**2,'space')
@@ -287,14 +302,14 @@ class Manager:
 
     def shutdown(self):
         with self.lock:
-            if not self.private and self.state=='installing':
+            if not MAC and not self.private and self.state=='installing':
                 s=self.stage
                 subprocess.Popen([str(s/'runtime/python.exe'),'-B','-X','utf8',str(s/'updater.py'),
                                   '--apply',str(os.getppid()),self.release['tag'],self.release['sha']],
                                  cwd=s,creationflags=subprocess.CREATE_NO_WINDOW,
                                  stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
 
-if __name__=='__main__' and len(sys.argv)==5 and sys.argv[1]=='--apply':
+if not MAC and __name__=='__main__' and len(sys.argv)==5 and sys.argv[1]=='--apply':
     try:apply(*sys.argv[2:])
     except Exception:
         if ROOT.parent.name=='local':

@@ -1,5 +1,5 @@
 import {english} from './i18n.js'
-import {btn,esc,fmt,money,tone,options,dialog,close,top} from './app.js'
+import {S,btn,esc,fmt,money,tone,options,dialog,close,top} from './app.js'
 import {bigCards} from './replay.js'
 import {cardLabel,cardViews,cardOrder} from './line_cards.js'
 import {openSizing,sizeText,trimSizes,validateSizes} from './line_sizes.js'
@@ -7,7 +7,8 @@ import {auditLine,betSize} from './line_audit.js'
 import {metrics,pivot} from './line_pivot.js'
 
 const L=(zh,en)=>english?en:zh
-const seats=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB']
+const lineSeats=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB']
+const seatOptions=()=>S.meta.multi?S.meta.positions:lineSeats
 const streets={preflop:L('翻前','Preflop'),flop:L('翻牌','Flop'),turn:L('转牌','Turn'),river:L('河牌','River')}
 const verbs={check:L('过牌','Check'),bet:L('下注','Bet'),call:L('跟注','Call'),raise:L('加注','Raise'),fold:L('弃牌','Fold')}
 const roles={opener:L('开池者','Opener'),caller:L('跟注者','Caller')}
@@ -49,6 +50,11 @@ function example(mode){
   start.steps.push(node('turn','caller','check'),node('turn','opener','bet',[25,40]),node('turn','caller','call'),node('river','caller','bet',[65,85]))
   return {...start,observationStep:4,profitStep:5,targetStep:6,groupBy:cross,observationBasis:'retrospective_known_hole_cards'}
  }
+ if(mode==='st'){
+  start.openers=['UTG','LJ','HJ','CO','BTN']
+  start.callers=['ST']
+  return start
+ }
  if(mode==='flop')return start
  start.steps[1].potPct=[25,40]
  start.steps.push(node('flop','caller','call'),node('turn','caller','check'),node('turn','opener','check'),node('river','caller','check'),node('river','opener','bet',[61,80]),node('river','caller','call'))
@@ -82,7 +88,7 @@ export function renderLines(ctx){
  const {root,scope,meta,apiCancelable,signal,openHand,toast,preset,apply}=ctx
  const key=JSON.stringify([meta.generation,scope]),prev=cache.get(meta.library)
  const {metric:displayMetric,branch:savedBranch,...savedQuery}=preset||{}
- const draft=savedQuery.steps?savedQuery:prev?.q||example('river')
+ const draft=savedQuery.steps?savedQuery:prev?.q||example(S.meta.multi&&S.meta.straddled?'st':'river')
  const state=!preset&&prev?.key===key?prev:{key,q:draft,branch:branchFor(draft,savedBranch),metric:Object.hasOwn(metrics,displayMetric)?displayMetric:'perDecision',open:true,...resetView}
  cache.clear()
  cache.set(meta.library,state)
@@ -112,14 +118,14 @@ export function renderLines(ctx){
   const group=q.roles?.[k]?.group||q.roles?.[k]||''
   const groups={'':L('不限分组','All groups'),...Object.fromEntries((meta.groups||[]).map(g=>[g.id,g.name+' · v'+g.version]))}
   if(group&&!groups[group])groups[group]=L('原分组不可用','Group unavailable')
-  return `<div class="la-role"><b>${roles[k]}</b>${seats.map(x=>button('seat',x,k+'s:'+x,'la-chip '+(q[k+'s'].includes(x)?'on':''),false,q[k+'s'].includes(x)?x+' · '+seatTip:'')).join('')}${select(k,groups,group,roles[k])}</div>`
+  return `<div class="la-role"><b>${roles[k]}</b>${seatOptions().map(x=>button('seat',x,k+'s:'+x,'la-chip '+(q[k+'s'].includes(x)?'on':''),false,q[k+'s'].includes(x)?x+' · '+seatTip:'')).join('')}${select(k,groups,group,roles[k])}</div>`
  }
  function step(x,i){
   const active=i+1===q.targetStep,summary=sizeText(x)
   const hint=x.action==='raise'?L('尺寸 / 倍数 / BB','Size / × / BB'):x.action==='bet'?L('尺寸 / SPR','Size / SPR'):x.action==='call'?L('全下 / SPR','All-in / SPR'):'SPR'
   return `<div class="la-step ${active?'target':''}">${button('target',i+1,i,'la-num',false,L('设为目标','Set target')+' '+(i+1)+(q.steps.length>1?' · '+removeTip:''))}
    ${select('street',isRole()?Object.fromEntries(Object.entries(streets).slice(1)):streets,x.street,L('街道','Street'),i)}
-   ${select('actor',isRole()?roles:Object.fromEntries(seats.map(s=>[s,s])),x.actor,L('行动者','Actor'),i)}
+   ${select('actor',isRole()?roles:Object.fromEntries(seatOptions().map(s=>[s,s])),x.actor,L('行动者','Actor'),i)}
    ${select('action',verbs,x.action,L('动作','Action'),i)}
    ${button('size','<span>'+esc(summary||hint)+'</span> ›',i,'la-size'+(summary?' set':''),false,'#'+(i+1)+' '+L('动作条件','Action filters')+' · '+(summary||hint)+(summary?' · '+sizeTip:''))}
    ${button('add','＋',i,'la-num',q.steps.length>=64,L('在后面插入','Insert after'))}${button('remove','×',i,'la-num',q.steps.length===1,L('移除动作','Remove step'))}</div>`
@@ -155,7 +161,7 @@ export function renderLines(ctx){
  function editor(){
   return `<div class="la-editor">
    <div class="row">${button('role',L('单挑 · 单次加注池','Heads-up · SRP'),'','la-chip '+(isRole()?'on':''))}${button('positions',L('指定位置','By position'),'','la-chip '+(!isRole()?'on':''))}
-   <span class="spacer"></span><small>${L('载入示例','Load example')}</small>${button('sample',L('转牌跟注 → 河牌领打','Turn call → river donk')+' · X-XC33-D75','donk','la-chip la-example')}${button('sample',L('翻牌持续下注','Flop c-bet'),'flop','quiet')}${button('sample',L('河牌下注 → 跟注','River bet → call'),'river','quiet')}${button('sample','BB 3-bet','position','quiet')}</div>
+   <span class="spacer"></span><small>${L('载入示例','Load example')}</small>${button('sample',L('转牌跟注 → 河牌领打','Turn call → river donk')+' · X-XC33-D75','donk','la-chip la-example')}${button('sample',L('翻牌持续下注','Flop c-bet'),'flop','quiet')}${button('sample',L('河牌下注 → 跟注','River bet → call'),'river','quiet')}${button('sample','BB 3-bet','position','quiet')}${S.meta.multi&&S.meta.straddled?button('sample',L('对抓盲位持续下注','C-bet vs ST'),'st','quiet'):''}</div>
    ${isRole()?role('opener')+role('caller'):check('skipPreflopFolds',q.skipPreflopFolds,L('跳过无关的翻前弃牌','Skip intervening preflop folds'))}
    <div class="row"><h3>${L('行动顺序','Action sequence')}</h3><small>${L('点序号设目标，右键移除该步。点动作右侧设置尺寸、全下或 SPR，右键清除该步条件。','Click a number to set the target, right-click to remove the step. Click its filters for size, all-in or SPR. Right-click to clear them.')}</small></div>
    <div class="la-steps">${q.steps.map(step).join('')}</div>

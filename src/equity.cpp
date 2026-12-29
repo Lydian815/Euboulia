@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cmath>
+#include "exports.h"
 namespace {
 using U=uint32_t;
 struct Masks {
@@ -97,12 +98,12 @@ struct Trial{
     }
 };
 }
-extern "C" __declspec(dllexport) int eu_equity(int n,int board_n,const uint8_t* in,double* out){
+API int eu_equity(int n,int board_n,const uint8_t* in,double* out){
     if(!in||!out||n<2||n>9||board_n<0||board_n>5)return 0;
     if(n==2)return Trial<2>{}.solve(n,board_n,in,out);
     return Trial<0>{}.solve(n,board_n,in,out);
 }
-extern "C" __declspec(dllexport) int eu_dead(int n,int board_n,const uint8_t* in,double* out,int dead){
+API int eu_dead(int n,int board_n,const uint8_t* in,double* out,int dead){
     if(!in||!out||n<2||n>9||board_n<0||board_n>5||dead<0||dead+2*n>18)return 0;
     if(n==2)return Trial<2>{}.solve(n,board_n,in,out,dead);
     return Trial<0>{}.solve(n,board_n,in,out,dead);

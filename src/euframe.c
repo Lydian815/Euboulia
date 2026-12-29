@@ -5,6 +5,7 @@
 #include <math.h>
 #include <sqlite3ext.h>
 #include <zstd.h>
+#include "exports.h"
 SQLITE_EXTENSION_INIT1
 typedef unsigned char Byte;
 typedef struct {
@@ -203,10 +204,7 @@ static void release(void *arg){
     Cache *c=(Cache*)arg;
     if(--c->refs==0){reset(c);free(c);}
 }
-#ifdef _WIN32
-__declspec(dllexport)
-#endif
-int sqlite3_euframe_init(sqlite3 *db,char **err,const sqlite3_api_routines *api){
+EU_EXPORT int sqlite3_euframe_init(sqlite3 *db,char **err,const sqlite3_api_routines *api){
     SQLITE_EXTENSION_INIT2(api);
     (void)err;
     if(sqlite3_libversion_number()<3031000)return SQLITE_ERROR;

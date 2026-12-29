@@ -2,14 +2,15 @@
 from pathlib import Path
 from functools import lru_cache
 from itertools import permutations
-import ctypes,struct,math
+import ctypes,struct,math,os,sys
 DIR=Path(__file__).resolve().parent
+EQUITY=DIR/('euequity'+('.dll' if os.name=='nt' else '.dylib' if sys.platform=='darwin' else '.so'))
 _CARDS={r+s:i+13*j for i,r in enumerate('23456789TJQKA') for j,s in enumerate('cdhs')}
 def cards(text):
     return tuple(_CARDS[v] for v in text.split())
 @lru_cache(maxsize=1)
 def engine():
-    dll=ctypes.CDLL(str(DIR/'euequity.dll'))
+    dll=ctypes.CDLL(str(EQUITY))
     fn=dll.eu_equity
     fn.argtypes=[ctypes.c_int,ctypes.c_int,ctypes.c_char_p,ctypes.POINTER(ctypes.c_double)]
     fn.restype=ctypes.c_int
@@ -46,7 +47,7 @@ def pre(key):
 def dead_equity(hands,board,dead):
     # Side-pot runouts also depend on excluded cards. Do not key on live hands alone.
     data=bytes(c for h in hands for c in h)+bytes(board)+bytes(dead)
-    fn=ctypes.CDLL(str(DIR/'euequity.dll')).eu_dead
+    fn=ctypes.CDLL(str(EQUITY)).eu_dead
     fn.argtypes=engine().argtypes+[ctypes.c_int]
     fn.restype=ctypes.c_int
     out=(ctypes.c_double*len(hands))()

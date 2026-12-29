@@ -160,3 +160,4 @@ API int eq_shares(View* view,Plan* plan,const char* data,L size,Metrics* result)
 }
 #include "basic_stats.h"
 #include "quick.h"
+#include "profit_table.h"

@@ -4,6 +4,7 @@ from pathlib import Path
 import fast_view as fv,identity_bridge,scratch_guard
 
 def count(db):
+    if getattr(db,'multi',False):return db.execute('SELECT count(*) FROM main.hands WHERE active=1').fetchone()[0]
     if getattr(db,'scans',False):
         return db.execute("SELECT coalesce(sum(added),0) FROM main.batches WHERE status='done'").fetchone()[0]
     return db.execute('SELECT count(*) FROM hands').fetchone()[0]

@@ -1,0 +1,27 @@
+.sand-content:has(.profit-table[data-open="1"])>.chart-block{flex:1 0 clamp(255px,38vh,680px)}
+.profit-table{flex:none;min-width:0;margin-top:clamp(14px,2vh,28px);font-variant-numeric:tabular-nums}
+.pt-tabs{display:flex;flex-wrap:wrap;align-items:center;gap:2px clamp(12px,1.7vw,32px);border-bottom:1px solid var(--stroke)}
+.profit-table button:not(.btn){--cap:none;--foot:0 0 transparent;--rim:0 0 transparent;--travel:0px;font-size:inherit;gap:0;outline-offset:-1px}
+.pt-tabs button{padding:8px 2px;border-radius:0;color:var(--muted);font-weight:550;border-bottom:2px solid transparent}
+.pt-tabs button[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}
+.profit-table .pt-switch{font-size:12px!important;font-weight:500}
+.pt-scroll{overflow:auto;max-height:420px;scrollbar-width:thin}
+.pt-scroll table{width:100%;white-space:nowrap;border-collapse:separate;border-spacing:0;text-align:right;font-size:13px}
+.pt-scroll th,.pt-scroll td{padding:11px clamp(8px,.76vw,16px);background:var(--paper);border-bottom:1px solid var(--stroke)}
+.pt-scroll th{font-weight:550}
+.pt-scroll thead th{position:sticky;top:0;background:var(--side);color:var(--muted);font-weight:500;font-size:12px;z-index:2}
+.pt-scroll tfoot th,.pt-scroll tfoot td{background:var(--soft);font-weight:600;position:sticky;bottom:0;z-index:2}
+.pt-scroll tr>:first-child{text-align:left;position:sticky;left:0;z-index:1;border-right:1px solid var(--stroke)}
+.pt-scroll thead tr>:first-child,.pt-scroll tfoot tr>:first-child{z-index:3}
+.pt-scroll tbody tr:hover>*{background:var(--soft)}
+.pt-scroll th button[data-drill]{border-radius:0;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:4px}
+.pt-scroll th button:hover{color:var(--accent);text-decoration-color:currentColor}
+.pt-scroll tbody td:nth-child(2){position:relative}
+.pt-scroll td i{position:absolute;bottom:1px;left:0;height:2px;background:var(--accent);opacity:.46}
+.pt-scroll td sup{font-size:10px;line-height:0;color:var(--muted);margin-left:2px}
+.pt-scroll td.pt-missing{color:var(--faint)}
+.pt-state{display:flex;align-items:center;justify-content:center;gap:15px;min-height:115px;font-size:13px;color:var(--muted)}
+.pt-foot{display:block;margin:6px 0}
+.profit-table+.sand-ask{flex:none;margin-top:18px}
+@media(max-width:760px){.pt-tabs small{display:none}.pt-tabs{font-size:13px}.pt-scroll th,.pt-scroll td{padding:9px 8px}.pt-scroll table{font-size:12px}}
+@media(max-height:680px){.sand-content:has(.profit-table[data-open="1"])>.chart-block{flex-basis:215px}}

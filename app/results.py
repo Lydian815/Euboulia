@@ -193,8 +193,8 @@ def positions(db,scope):
     for pos,n,k,net,bb,bk,v,vn,p,pn in counters:
         rows.append(dict(position=pos or '未知',hands=n,known=k,net=net,bb100=ratio(bb,bk),
                          vpip=ratio(v,vn),pfr=ratio(p,pn),vhits=v or 0,vopp=vn,phits=p or 0,popp=pn))
-    order=('UTG','HJ','CO','BTN','SB','BB')
-    return {'rows':sorted(rows,key=lambda row:order.index(row['position']) if row['position'] in order else 6)}
+    order=('UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST')
+    return {'rows':sorted(rows,key=lambda row:order.index(row['position']) if row['position'] in order else len(order))}
 
 def fields(scope):
     return f'''s.hid AS id,s.pid,s.site_id,s.ts AS date,p.name AS player,s.position,
@@ -314,6 +314,10 @@ def hands(db,scope,body):
     else:
         total,unique=db.execute(sql+'SELECT count(*),count(DISTINCT s.hid)'+joined,args).fetchone()
         rows=[dict(r) for r in db.execute(sql+'SELECT '+fields(scope)+joined+order+' LIMIT ? OFFSET ?',args+[size,(page-1)*size])]
+    if getattr(db,'multi',False) and rows:
+        rooms=dict(db.execute('SELECT id,currency FROM hands WHERE id IN (SELECT value FROM json_each(?))',
+                               (ids({r['id'] for r in rows}),)))
+        for r in rows:r['currency']=rooms[r['id']]
     return dict(total=total,unique=unique,rows=rows,page=page,size=size)
 
 def hand(db,scope,body):
@@ -342,7 +346,7 @@ def hand(db,scope,body):
         live={p['seat']:(' '.join([p['cards'][:2],p['cards'][2:]]) if p['cards'] else None,
                        p['net']*scale if p['net'] is not None else None) for p in people if p['showdown']}
         face=' '.join(re.findall(store.CARD,chosen['board'] or ''))
-        _,why=allin.evaluate(raw,live,face,h['fees'],info)
+        _,why=allin.evaluate(raw,live,face,h['fees'],info,cash_antes=bool(db.multi))
         info['status']=why
         for p in people:p['equity']=info.get('shares',{}).get(p['seat'])
     else:info['status']='settlement'
@@ -357,6 +361,13 @@ def hand(db,scope,body):
         hand=re.findall(store.CARD,player['cards'] or '')
         if len(hand)==2 and len(board)==5 and len(set(board+hand))==7:
             player['made']=strength(hand,board)[0]
+    if getattr(db,'multi',False) and '*** SECOND ' in raw:
+        boards=re.findall(r'^(?:FIRST|SECOND|THIRD) Board \[([^\]]+)\]$',raw.partition('*** SUMMARY ***')[2],re.M)
+        if len(boards)>=2:
+            chosen['boards']=[face.replace(' ','') for face in boards]
+            for player in people:
+                hole=re.findall(store.CARD,player['cards'] or '')
+                player['madeByBoard']=[strength(hole,face.split())[0] if len(hole)==2 else None for face in boards]
     moves=store.actions(raw)
     pot=sum(store.money(v) for v in store.DROP.findall(raw.partition('*** SUMMARY ***')[0]))
     for x in moves:
@@ -365,9 +376,19 @@ def hand(db,scope,body):
         x['potPct']=x['amount']*10000/pot if pot and x['action']=='bet' else None
         pot+=round(x['amount']*100)*(-1 if x['action']=='return' else 1)
     import chart_fees
-    return dict(chosen,raw=raw,feeShare=chart_fees.fee_share(raw,{chosen['seat']}),actions=moves,participants=people,rake=h['rake'],fees=h['fees'],balanced=h['balanced'],table=h['table_name'],allin=info)
+    share=chart_fees.fee_share(raw,{chosen['seat']})
+    if getattr(db,'multi',False):
+        currency,zone,straddle,original,repairs=db.execute(
+            'SELECT currency,zone,straddle,original,repairs FROM hands WHERE id=?',(hid,)).fetchone()
+        base,extra,paid=db.execute('SELECT rake_share,extra_share,paid FROM hand_facts WHERE hid=? AND seat=?',
+                                   (hid,chosen['seat'])).fetchone()
+        share=dict(base=base*100,extra=extra*100,fraction=paid/chosen['pot'],mismatch=False)
+        chosen.update(currency=currency,zone=zone,straddle=straddle,original=store.unpack(original),repairs=repairs,
+            extra=sum(store.money(v) for k,v in store.FEE.findall(raw.partition('*** SUMMARY ***')[2]) if k=='Jackpot')/100)
+    return dict(chosen,raw=raw,feeShare=share,actions=moves,participants=people,rake=h['rake'],fees=h['fees'],balanced=h['balanced'],table=h['table_name'],allin=info)
 
 def with_ev(db,sql):
+    if getattr(db,'multi',False):return sql
     # v1 databases contain regular seat rows. Keep them read-only, too.
     if getattr(db,'v2',False):return sql
     if not getattr(db,'ev_bound',False):
@@ -396,7 +417,7 @@ def export_csv(db,scope,body=None):
     sql=with_ev(db,sql)
     out=io.StringIO(newline='')
     writer=csv.writer(out)
-    columns=['来源','牌号','时间','座位','玩家','位置','底牌','牌面','净额 ('+scope.get('unit','BB')+')','摊牌','大盲 USD','底池 USD','收藏','All-in EV ('+scope.get('unit','BB')+')']
+    columns=['来源','牌号','时间','座位','玩家','位置','底牌','牌面','净额 ('+scope.get('unit','BB')+')','摊牌','大盲 (原币)' if getattr(db,'multi',False) else '大盲 USD','底池 (原币)' if getattr(db,'multi',False) else '底池 USD','收藏','All-in EV ('+scope.get('unit','BB')+')']
     if body and body.get('english'):
         from messages import message
         columns=[message(c) for c in columns]

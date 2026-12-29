@@ -4,7 +4,9 @@ import struct
 from functools import lru_cache
 import block_import
 import fast_view as fv
-import frames
+import hud_tables
+from multi_quick import BLIND_DEFENSE,STEAL_SEATS
+BLINDS=[seat+"."+op for seat,opens in BLIND_DEFENSE.items() for op in opens]
 import store
 
 PRE='vpip pfr rfi cold three sqz f3 c3 four f4 steal'.split()
@@ -14,13 +16,15 @@ STREETS=('flop','turn','river')
 POTS=('srp','3bp')
 HEADER=struct.Struct('<8Qd')
 PAIR=struct.Struct('<QQ')
-SIZE=HEADER.size+PAIR.size*(len(PRE)*9+15+3+2*3*(len(POST)+len(LINES)))
+SIZE=HEADER.size+PAIR.size*(len(PRE)*len(hud_tables.POSITIONS)+3*len(BLINDS)+3+2*3*(len(POST)+len(LINES)))
 
 @lru_cache(None)
 def engine():
     lib=fv.engine()
     p,u=fv.P,fv.U
     fv.api(lib,'basic_open',[p,p,u,p,u],p)
+    fv.api(lib,'basic_filter',[p,p],None)
+    fv.api(lib,'basic_tables',[p,p,u],u)
     fv.api(lib,'basic_next',[p],u)
     fv.api(lib,'basic_pack',[p,u,u,p,u,p,u,p],fv.I)
     fv.api(lib,'basic_retry',[p,u,p,u],fv.I)
@@ -35,12 +39,12 @@ def read_stats(buf):
         stats[key]=[sum(x) for x in zip(*values)]
     for metric in PRE:
         values=[]
-        for pos in frames.POSITIONS:
+        for pos in hud_tables.POSITIONS:
             value=next(pairs)
             stats[metric+'.'+pos]=value
             values.append(value)
         merge(metric,values)
-    for seat in ('SB.CO','SB.BTN','BB.CO','BB.BTN','BB.SB'):
+    for seat in BLINDS:
         for action in ('fold','call','raise'):stats['blind.'+seat+'.'+action]=next(pairs)
     for metric in ('wtsd','wsd','wwsf'):stats[metric]=next(pairs)
     for pot in POTS:
@@ -58,12 +62,29 @@ def read_stats(buf):
     return dict(n=hands,players=players,known=known,first=date(start),last=date(end),
                 skipped=skipped,hu=hu,six=six,profit=profit,stats=stats)
 
-def calculate(db,scope,batch):
+def table_info(lib,handle,tables):
+    count=lib.basic_tables(handle,None,0)
+    values=(C.c_uint64*(9*count))()
+    if count:lib.basic_tables(handle,values,count)
+    layouts=[]
+    for start in range(0,len(values),9):
+        row=hud_tables.describe('GG',*values[start:start+8],'USD')
+        row['n']=values[start+8]
+        tables.rows[row['id']]=row
+        if not tables.selected or tables.selected==row['id']:
+            layouts.append(row['positions'])
+            tables.positions.update(row['positions'])
+    return dict(positions=[p for p in hud_tables.POSITIONS if p in tables.positions],
+                blindPairs=[b for b in BLINDS if any(set(b.split('.'))<=set(v) for v in layouts)],
+                stealPositions=[p for p in STEAL_SEATS if p in tables.positions],**tables.result())
+
+def calculate(db,scope,batch,table_type=''):
+    tables=hud_tables.Distribution(table_type)
     if type(batch)!=int or not 0<=batch<=0xffffffff:raise ValueError('导入批次无效。')
     choices=[dict(id=r[0],name=r[1]) for r in db.execute(
         "SELECT id,filename FROM batches WHERE status='done' AND added>0 ORDER BY id")]
     if batch and not any(r['id']==batch for r in choices):raise ValueError('批次已变更，请重新打开。')
-    if not choices:return dict(read_stats(bytes(SIZE)),batches=[])
+    if not choices:return dict(read_stats(bytes(SIZE)),batches=[],**tables.result())
     view=fv.view(db)
     if not view:raise ValueError('请先在「牌库管理与导入」补建统计索引。')
     plan=fv.makeplan(db,scope,view)
@@ -73,6 +94,13 @@ def calculate(db,scope,batch):
     handle=lib.basic_open(view.handle,C.byref(plan),batch,buf,SIZE)
     if not handle:fv.ensure(handle,plan)
     try:
+        if table_type:
+            parts=table_type.split('-')
+            if (len(parts)!=10 or parts[0]!='GG' or parts[-1]!='USD' or
+                    not all(v.isascii() and v.isdigit() and str(int(v))==v and int(v)<=0xffffffff
+                            for v in parts[1:-1]) or not 2<=int(parts[1])<=9):
+                raise ValueError('Invalid table type')
+            lib.basic_filter(handle,(fv.U*8)(*map(int,parts[1:-1])))
         while key:=lib.basic_next(handle):
             if plan._cancel.value:raise InterruptedError()
             n,tape,actions=db.execute('SELECT n,tape,actions FROM main.packs WHERE id=?',(key,)).fetchone()
@@ -85,5 +113,6 @@ def calculate(db,scope,batch):
                     data=block_import.events(store._moves(play,store.dealt_names(play)),drop)
                 except (ValueError,KeyError,TypeError):data=b''
                 fv.ensure(lib.basic_retry(handle,j,data,len(data)),plan)
+        metadata=table_info(lib,handle,tables)
     finally:lib.basic_close(handle)
-    return dict(read_stats(buf.raw),batches=choices)
+    return dict(read_stats(buf.raw),batches=choices,**metadata)

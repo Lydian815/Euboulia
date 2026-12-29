@@ -102,14 +102,18 @@ function clearAttrs(k,index=''){
 function chipClear(k,v){
  if(k==='customSize')return clearAttrs('size')
  if(k==='custom')return clearAttrs('depth',s.depth.findIndex(d=>!isStandard(d)))
- if(v===''||v==='不限')return ''
+ if(v===''||v==='不限'||v==='any')return ''
  if(k==='me'||k==='opp')return clearAttrs(k,s[k].indexOf(v))
  if(k==='depth')return clearAttrs(k,s.depth.findIndex(d=>String(d)===String(depths[v])))
  return clearAttrs(k)
 }
 const chip=(k,v,t,on,disabled=false)=>btn(k,v,t,'chip'+(on?' active':''),disabled,`aria-pressed="${on}" ${on?chipClear(k,v):''}`)
 const opt=(k,items,value)=>`<select aria-label="${k}" data-choice="${k}" ${k==='stack'&&value==='eff'?clearAttrs('effective'):''}>${Object.entries(items).map(([v,t])=>`<option value="${v}" ${value===v?'selected':''}>${t}</option>`).join('')}</select>`
-const seats=['UTG','HJ','CO','BTN','SB','BB'],stages=['翻前','翻牌','转牌','河牌']
+const multi=!!meta.multi
+const seats=multi?['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST']:['UTG','HJ','CO','BTN','SB','BB']
+const liveLabels={any:L('不限','Any'),normal:L('无抓盲','No straddle'),straddle:L('有抓盲','Straddled')}
+const formatHint=multi?L('2–9 人桌，可含前注或抓盲。1/2/4 按 2 为 1 BB。抓盲不计开池或自愿入池，BB 可率先加注，ST 翻前最后行动。翻后从 SB、BB、ST 开始，三人桌的 BTN/ST 翻后最后行动。翻后限加注后单挑入池，4BP 含更高次加注。','2–9 players with or without antes and straddles. At 1/2/4, one BB is 2. Posting a straddle is neither an open nor VPIP. BB can open and ST closes preflop. Postflop starts with SB, BB, ST. Three-handed BTN/ST acts last postflop. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.'):L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')
+const stages=['翻前','翻牌','转牌','河牌']
 const depths=[[0,40],[40,80],[80,120],[120,200],[200,null]]
 const depthName=([l,h])=>h===null?l+'+':(l?l+'–'+h:'< '+h)
 const scenes={
@@ -123,6 +127,11 @@ const scenes={
  blind:['盲位防守','偷盲位置',['Fold','Call','3-Bet'],'我方在 SB 或 BB，直接面对 CO、BTN 或 SB 的开池。'],
  iso:['面对 Limp','跛入位置',['Fold','Check','Overlimp','Iso Raise'],'前面一人跛入，无人加注。大盲可以过牌，其余位置可以弃牌或跟入。'],
  all:['全部手牌','关键对手',['Fold','Check','Call','Raise'],'首次翻前决策。选择 IP / OOP 仅保留已有明确对手的机会。']
+}
+if(multi){
+ scenes.blind[1]=L('开池位置','Opener seat')
+ scenes.blind[3]=L('SB、BB 或抓盲位直接面对 CO、BTN、SB 或 BB 的开池。','SB, BB or the straddler facing a direct CO, BTN, SB or BB open.')
+ scenes.iso[3]=L('前面一人跛入，无人加注。无抓盲时 BB 可过牌，有抓盲时 ST 可过牌。','One limper and no raise. The last live blind can check.')
 }
 const allKey=i=>i?'any'+i:'all'
 const pre=[['Open / RFI','open','RFI'],['vs Open','vs'],['3-Bet','vs','3-Bet'],['vs 3-Bet','vs3'],['4-Bet','vs3','4-Bet'],['vs 4-Bet','vs4'],['Squeeze','sq','Squeeze'],['vs Squeeze','vsq'],['Steal','steal','Steal'],['盲位防守','blind'],['Iso Raise','iso','Iso Raise']]
@@ -151,26 +160,30 @@ for(let i=1;i<4;i++){
  post[i]=a
 }
 const shortcuts=i=>i?post[i]:pre
-const clean=()=>({me:[],opp:[],depth:[],stage:0,spot:'all',action:'',pot:'不限',size:null,relative:'不限',effective:false})
+const clean=()=>({liveBlind:'any',me:[],opp:[],depth:[],stage:0,spot:'all',action:'',pot:'不限',size:null,relative:'不限',effective:false})
 let s=structuredClone(drafts.get(meta.library)||clean()),expanded=true,tab='me',undo=null
 const noOpp=k=>['open','steal'].includes(k)
-const order=i=>(i+2)%6
+const postOrder=['SB','BB','ST','UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','BTN/ST']
+const order=i=>postOrder.indexOf(seats[i])
 const relative=(a,b)=>b<0?'—':order(a)>order(b)?'IP':'OOP'
 function valid(k,a,b){
+ const me=seats[a],opp=seats[b],straddler=p=>p==='ST'||p==='BTN/ST'
+ if(s.liveBlind==='normal'&&(straddler(me)||straddler(opp)))return false
+ if((me==='BTN/ST'&&!['SB','BB',undefined].includes(opp))||(opp==='BTN/ST'&&!['SB','BB'].includes(me)))return false
  if(k==='all')return b<0||a>b
- if(k==='open')return a<5&&b===-1
- if(k==='steal')return a>=2&&a<=4&&b===-1
+ if(k==='open')return b===-1&&!straddler(me)&&(me!=='BB'||(multi&&s.liveBlind!=='normal'))
+ if(k==='steal')return ['CO','BTN','SB'].includes(me)&&b===-1
  if(b<0||a===b)return false
  if(k==='vs3')return a<b
  if(k==='sq')return a>b+1
  if(k==='vsq')return b>a+1
- if(k==='blind')return a>=4&&b>=2&&a>b
+ if(k==='blind')return ['SB','BB','ST','BTN/ST'].includes(me)&&['CO','BTN','SB','BB'].includes(opp)&&a>b
  if(['vs','vs4','iso'].includes(k))return a>b
  if(/^(x|d|probe)\d/.test(k))return order(a)<order(b)
  if(/^(xr|vd|stab|vp)\d/.test(k))return order(a)>order(b)
  return true
 }
-const refText=k=>({vs:'开池者',vs3:'3-Bet 者',vs4:'4-Bet 者',sq:'原开池者',vsq:'挤压者',blind:'偷盲者',iso:'跛入者',all:'当前关键对手'}[k]||({下注位置:'下注者',加注位置:'加注者'}[scenes[k][1]]||'本手对手'))
+const refText=k=>({vs:'开池者',vs3:'3-Bet 者',vs4:'4-Bet 者',sq:'原开池者',vsq:'挤压者',blind:multi?'开池者':'偷盲者',iso:'跛入者',all:'当前关键对手'}[k]||({下注位置:'下注者',加注位置:'加注者'}[scenes[k][1]]||'本手对手'))
 const sizeMode=k=>['vs','blind','sq'].includes(k)?'open':['vs3','vsq'].includes(k)?'three':k==='vs4'?'four':/^(any|v|x|vd|vp|vl|bet)\d$/.test(k)?'pct':''
 const sizeSets={
  pct:[['< 33%',0,33],['33–50%',33,50],['50–75%',50,75],['75–100%',75,100],['100%+',100,null]],
@@ -178,6 +191,7 @@ const sizeSets={
  three:[['< 7 BB',0,7],['7–9',7,9],['9–11',9,11],['11–13',11,13],['13 BB+',13,null]],
  four:[['< 18 BB',0,18],['18–22',18,22],['22–26',22,26],['26–30',26,30],['30 BB+',30,null]]
 }
+if(multi)sizeSets.open.splice(-1,1,['3.5 BB',3.5,3.5],['4 BB',4,4],['5 BB',5,5],['6 BB',6,6],['7 BB+',7,null])
 const sizeText=sz=>{
  if(!sz)return '不限'
  const {lo,hi,unit}=sz
@@ -205,6 +219,13 @@ preset(0,'3-Bet 后面对 4-Bet','vs4')
 preset(0,'挤压 · Squeeze','sq','Squeeze')
 preset(0,'开池后被挤压','vsq')
 preset(0,'隔离 Limp','iso','Iso Raise')
+if(multi){
+ preset(1,'ST 对 BTN · 防守','blind','','ST','BTN')
+ preset(1,'ST 对 BB · 防守','blind','','ST','BB')
+ preset(1,'ST 对 UTG · 3-Bet','vs','3-Bet','ST','UTG')
+ preset(1,'BB · Open / RFI vs ST','open','RFI','BB','',{liveBlind:'straddle'})
+ preset(1,'BTN 对 ST · 被 3-Bet','vs3','','BTN','ST')
+}
 preset(1,'BB 对 BTN · 3-Bet · 80–120','vs','3-Bet','BB','BTN',{depth:[[80,120]]})
 preset(1,'BB 对 BTN · 防守','blind','','BB','BTN')
 preset(1,'BB 对 SB · 单挑','vs','','BB','SB')
@@ -240,7 +261,7 @@ preset(4,'河牌跟注 · 3BP','bet3','Call','','',{pot:'3BP'})
 let fav=[],groupIndex=0,search=''
 try{
  const list=JSON.parse(localStorage.getItem(favKey)||'[]')
- fav=list.filter(([name,q])=>typeof name==='string'&&scenes[q.spot]&&
+ fav=list.filter(([name,q])=>typeof name==='string'&&scenes[q.spot]&&Object.hasOwn(liveLabels,q.liveBlind||'any')&&
    [...q.me,...q.opp].every(x=>seats.includes(x))&&(!q.action||scenes[q.spot][2].includes(q.action))&&
    q.depth.flat().every(n=>n===null||Number.isFinite(n))&&(!q.size||[q.size.lo,q.size.hi].every(n=>n===null||Number.isFinite(n)))&&
    ['不限','IP','OOP'].includes(q.relative)&&['不限','SRP','3BP','4BP'].includes(q.pot))
@@ -295,6 +316,7 @@ function filters(){
  const hint=!ref?'尚无明确对手，不判断相对位置':('相对 '+ref+' · 按翻后顺序')+(available.length===1?' · '+available[0]:'')
  const stack=opt('stack',ref?{own:'开局筹码',eff:'有效筹码'}:{own:'开局筹码'},s.effective?'eff':'own')
  return `<div class="filter">
+ ${multi?field(L('抓盲','Straddle'),Object.entries(liveLabels).map(([v,t])=>chip('liveBlind',v,t,s.liveBlind===v)).join(''),L('1/2/4 以 2 为 1 BB · ST 为抓盲位','1/2/4 uses a BB of 2 · ST is the live straddle')):''}
  ${field('我方位置',positions('me'),'可多选')}
  ${!ref?'':field(current()[1],positions('opp')+(s.me.length&&s.opp.length?btn('swap','','⇅ 对调','subtle'):''),'可多选')}
  ${field('相对位置',ip,hint)}
@@ -311,7 +333,7 @@ function filters(){
 function tags(){
  const tag=(k,t,i)=>btn('remove',k,t+' <span>×</span>','tag',false,clearAttrs(k,i))
  return `<div class="selected"><span class="caption">已选条件</span>${s.me.map((x,i)=>tag('me','我方 '+x,i)).join('')}${s.opp.map((x,i)=>tag('opp',current()[1]+' '+x,i)).join('')}
- ${s.effective?tag('effective','有效筹码'):''}${s.depth.map((d,i)=>tag('depth',depthName(d)+' BB',i)).join('')}
+ ${multi&&s.liveBlind!=='any'?tag('liveBlind',liveLabels[s.liveBlind]):''}${s.effective?tag('effective','有效筹码'):''}${s.depth.map((d,i)=>tag('depth',depthName(d)+' BB',i)).join('')}
  ${btn('sceneEdit','',stages[s.stage]+' · '+spotName()+' '+icon('down',12),'tag',false,s.spot!==allKey(s.stage)?clearAttrs('spot'):'')}${s.action?tag('action',s.action):''}
  ${['relative','pot'].map(k=>s[k]!=='不限'?tag(k,s[k]):'').join('')}${s.size?tag('size','面对 '+sizeText(s.size)):''}<span class="grow"></span>${btn('expand','',icon(expanded?'up':'down',15)+(expanded?'收起筛选':'展开筛选'),'subtle')}</div>`
 }
@@ -341,7 +363,7 @@ function report(){
  let body=''
  if(!n)body=`<p>${L('当前范围内没有匹配的机会。可放宽位置、尺寸或全局筛选。','No matching opportunities. Try wider positions, sizes or global filters.')}</p>`
  else if(tab==='hands'){
-  const rows=data.hands.slice((page%10)*40,(page%10+1)*40).map((x,i)=>`<tr><td>${btn('hand',i+(page%10)*40,'▶ '+esc(x.site||x.id),'q-link')}</td><td>${esc(x.date)}</td><td>${x.pos}</td><td>${x.action}</td><td>${x.size<0?'—':fmt(x.size,2)+(s.stage?'%':' BB')}</td><td>${esc(x.board||'—')}</td><td class="${color(x.net)}">${money(x.net)}</td></tr>`).join('')
+  const rows=data.hands.slice((page%10)*40,(page%10+1)*40).map((x,i)=>`<tr><td>${btn('hand',i+(page%10)*40,'▶ '+esc((x.source?x.source+' · ':'')+(x.site||x.id)),'q-link')}</td><td>${esc(x.date)}</td><td>${x.pos}</td><td>${x.action}</td><td>${x.size<0?'—':fmt(x.size,2)+(s.stage?'%':' BB')}</td><td>${esc(x.board||'—')}</td><td class="${color(x.net)}">${money(x.net)}</td></tr>`).join('')
   body=h?`<div class="q-scroll"><table><thead><tr>${[L('回放','Replay'),L('时间','Date'),L('位置','Seat'),L('动作','Action'),L('面对','Facing'),L('公共牌','Board'),'BB'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody></table></div><div class="q-bar">${btn('more',-1,'←','',!page)} ${page+1} / ${Math.ceil(h/40)} ${btn('more',1,'→','',40*(page+1)>=h)}</div>`:L('无命中','No hits')
  }else if(tab==='cards'){
   const ranks='AKQJT98765432',max=Math.max(1,...Object.entries(g[7]).filter(([k])=>k!=='unknown').map(([,r])=>r.hits))
@@ -355,7 +377,7 @@ function report(){
   const rows=Object.entries(group).sort(([a],[b])=>cardOrder(tab,a)-cardOrder(tab,b)).map(([k,r])=>row((k==='—'||!['me','opp','ip','depth'].includes(tab))?esc(cardViews[tab]?(cardLabel(k)||k):tab==='made'&&!english?madeLabels[k]||k:k.replaceAll('_',' ')):btn('narrow',tab==='depth'?depths.findIndex(d=>depthName(d)===k):k,esc(k),'q-link'),r)).join('')
   body=`<div class="q-scroll"><table><thead><tr>${[labels[tab],L('命中','Hits'),L('机会','Opps'),L('频率','Freq.'),L('净 BB','Net BB'),'bb/100','EV bb/100',L('行动前 BB','Pot BB'),'W$SD'].map(t=>'<th>'+t+'</th>').join('')}</tr></thead><tbody>${rows}</tbody><tfoot>${row(L('合计','Total'),z)}</tfoot></table></div>`
  }
- return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards','hand_profile','hand_detail','draw_class'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
+ return `<div class="q-metrics">${metrics}</div><div class="q-mix">${mix}</div><div class="q-tabs">${bar}</div>${body}<p class="q-foot">${data.indexed?L('快捷索引','Quick index'):L('逐手扫描','Hand scan')} · ${fmt(elapsed,3)} s · ${multi?L('范围内手牌','Hands in scope'):L('六人桌','6-handed')} ${fmt(data.scanned)} · ${L('已知盈亏','Known net')} ${fmt(z?.known||0)} / ${fmt(h)} · EV ${fmt(z?.evKnown||0)} / ${fmt(h)}${data.skipped?' · '+L('解析跳过 ','Skipped ')+fmt(data.skipped):''}${['made','cards','hand_profile','hand_detail','draw_class'].includes(tab)?L(' · 按已知底牌回看，含摊牌后才公开的牌。',' · Retrospective, including cards revealed later.'):''}</p>`
 }
 function cancel(){
  clearTimeout(timer);timer=null;pending?.abort();pending=null
@@ -381,10 +403,10 @@ function draw(){
  if(next!==previous){page=0;previous=next;drafts.set(meta.library,structuredClone(s))}
  if(key!==next+':'+Math.floor(page/10)){
   cancel();key=next+':'+Math.floor(page/10);data=null;err=''
-  if(meta.hands&&(meta.hands<=1000000||page)&&(meta.quickIndex?.ready||meta.hands<50000))timer=setTimeout(run,260)
+  if(meta.hands&&(meta.hands<=1000000||page)&&(multi||meta.quickIndex?.ready||meta.hands<50000))timer=setTimeout(run,260)
  }
  const scroll=panel.querySelector('#shortlist')?.scrollTop||0
- panel.innerHTML=`<div class="q-grid">${sidebar()}<div class="q-main">${meta.quickIndex&&!meta.quickIndex.ready?`<div class="q-setup">${L('此库还没有完整的快捷索引，直接查询需要逐手扫描。','Build the quick index to avoid scanning the original histories.')} <button data-act="library">${L('牌库管理 → 补建快捷索引','Libraries → Build quick index')}</button></div>`:''}<div class="q-bar"><b>${L('六人桌 · 翻后单挑','6-handed · Heads-up postflop')}</b><span class="grow"></span>${btn('undo','',L('撤销','Undo'),'',!undo)}${btn('reset','',L('重置','Reset'))}${btn('save','',L('保存组合','Save filters'))}${meta.hands>1000000?btn('run','',L('查询','Run query'),'primary'):''}</div>${tags()}${expanded?filters():''}<section class="q-results" aria-live="polite"></section></div></div>`
+ panel.innerHTML=`<div class="q-grid">${sidebar()}<div class="q-main">${!multi&&meta.quickIndex&&!meta.quickIndex.ready?`<div class="q-setup">${L('此库还没有完整的快捷索引，直接查询需要逐手扫描。','Build the quick index to avoid scanning the original histories.')} <button data-act="library">${L('牌库管理 → 补建快捷索引','Libraries → Build quick index')}</button></div>`:''}<div class="q-bar"><b>${multi?L('2–9 人桌 · 翻后单挑','2–9 players · Heads-up postflop'):L('六人桌 · 翻后单挑','6-handed · Heads-up postflop')}</b><span class="grow"></span>${btn('undo','',L('撤销','Undo'),'',!undo)}${btn('reset','',L('重置','Reset'))}${btn('save','',L('保存组合','Save filters'))}${meta.hands>1000000?btn('run','',L('查询','Run query'),'primary'):''}</div>${tags()}${expanded?filters():''}<section class="q-results" aria-live="polite"></section></div></div>`
  panel.querySelector('#shortlist').scrollTop=scroll
  translate(panel);update()
 }
@@ -460,7 +482,7 @@ function action(k,v,index){
  case 'customSize':return sizeEdit()
  case 'rangeMode':return setRangeMode(v)
  case 'group':groupIndex=+v;search='';return draw()
- case 'help':return modal(L('快捷筛选口径','Quick filter definitions'),`<p><b>${spotName()}</b>　${current()[3]}</p><p>${L('标准六人桌，不含前注、抓盲和额外注入底池。翻后取翻前有加注且单挑进入翻牌的牌，4BP 含更高次加注。','Six dealt, without antes, straddles or cash drops. Postflop uses raised pots heads-up from the flop. 4BP includes higher raises.')}</p><p>${L('相对位置按翻后行动顺序判断。有效筹码取双方开局筹码较小值。筹码和预设区间含下限，不含上限。自定义下注区间包含两端。','IP acts later postflop. Effective stack uses the smaller starting stack. Stack and preset bands exclude the upper bound. Custom bet ranges include both bounds.')}</p><p>${L('同一行取并集，行间取交集。频率为所选动作命中数除以场景机会数。筛选加注时，扣除只能弃牌或跟注的机会。行动分布覆盖全部机会。赢率按已知净结果的命中计算，决策收益为净盈利加行动前已投入。','Selections within a row are alternatives. Rows combine. Frequency is hits divided by opportunities. Raise filters exclude forced call or fold decisions. Action mix covers all opportunities. Rates use known hits. Action profit adds back chips already invested.')}</p>`)
+ case 'help':return modal(L('快捷筛选口径','Quick filter definitions'),`<p><b>${spotName()}</b>　${current()[3]}</p><p>${formatHint}</p><p>${L('相对位置按翻后行动顺序判断。有效筹码取双方开局筹码较小值。筹码和预设区间含下限，不含上限。自定义下注区间包含两端。','IP acts later postflop. Effective stack uses the smaller starting stack. Stack and preset bands exclude the upper bound. Custom bet ranges include both bounds.')}</p><p>${L('同一行取并集，行间取交集。频率为所选动作命中数除以场景机会数。筛选加注时，扣除只能弃牌或跟注的机会。行动分布覆盖全部机会。赢率按已知净结果的命中计算，决策收益为净盈利加行动前已投入。','Selections within a row are alternatives. Rows combine. Frequency is hits divided by opportunities. Raise filters exclude forced call or fold decisions. Action mix covers all opportunities. Rates use known hits. Action profit adds back chips already invested.')}</p>`)
  case 'delete':fav.splice(+v,1);persist();return draw()
  case 'undo':if(undo){s=undo;undo=null}return draw()
  case 'expand':expanded=!expanded;return draw()
@@ -473,7 +495,7 @@ function action(k,v,index){
  case 'all':scene(allKey(s.stage),'');break
  case 'preset':s=structuredClone(library[+v].q);expanded=true;break
  case 'stack':s.effective=v==='eff';break
- case 'fav':s=structuredClone(fav[+v][1]);expanded=true;break
+ case 'fav':s={...clean(),...structuredClone(fav[+v][1])};expanded=true;break
  case 'swap':{const x=s.me;s.me=s.opp;s.opp=x;s.relative='不限';break}
  case 'clearpos':s.me=[];s.opp=[];break
  case 'me':case 'opp':s[k]=toggle(s[k],v);break
@@ -484,7 +506,7 @@ function action(k,v,index){
  }
  case 'stage':if(s.stage!==+v){s.stage=+v;scene(allKey(+v),'')}break
  case 'spot':{const [_,spot,act]=shortcuts(s.stage)[v];scene(spot,act);break}
- case 'action':case 'pot':case 'relative':s[k]=v;break
+ case 'liveBlind':case 'action':case 'pot':case 'relative':s[k]=v;break
  case 'size':s.size=v===''?null:presetSize(sizeMode(s.spot),+v);if(s.size&&/^any/.test(s.spot)&&['Check','Bet'].includes(s.action))s.action='';break
  case 'remove':
   if(v==='spot'){

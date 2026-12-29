@@ -2,11 +2,13 @@
 import sys
 import store
 
-FIELDS={'bb','minStack','maxStack','dealtMin','dealtMax','potType'}
+FIELDS={'bb','minStack','maxStack','dealtMin','dealtMax','potType','currency','straddle'}
 POTS=('unraised','limped','single_raised','three_bet','four_bet_plus','straddled')
 
 def validate(scope):
-    for field in ('bb','minStack','maxStack'):
+    if scope.get('currency','') not in ('','CNY','USD','EUR','GBP','$'):
+        raise ValueError('Unsupported currency')
+    for field in ('bb','straddle','minStack','maxStack'):
         v=scope.get(field)
         if v is None:continue
         if type(v) not in (int,float) or not 0<=v<=sys.float_info.max or (field=='bb' and v==0):
@@ -48,7 +50,7 @@ def pot_type(raw,bb):
     return ('single_raised','three_bet','four_bet_plus')[min(raises,3)-1]
 
 def register(db,scope):
-    if not scope.get('potType') or scope.get('_packed'):return
+    if not scope.get('potType') or scope.get('_packed') or scope.get('_multi'):return
     # One read snapshot, one connection. Each registration replaces the old
     # closure. Zero is unseen, one is classified but unknown. Never cache raw.
     labels=(None,None)+POTS
@@ -69,6 +71,13 @@ def register(db,scope):
     db.create_function('sand_preflop',3,classify,deterministic=True)
 
 def add_sql(scope,tests,args,player=True):
+    if scope.get('currency'):
+        tests.append('h.currency=?')
+        args.append(scope['currency'])
+    # Zero is an explicit ordinary game. None means either structure.
+    if scope.get('straddle') is not None:
+        tests.append('h.straddle=?')
+        args.append(scope['straddle'])
     if scope.get('bb') is not None:
         tests.append('h.bb=?')
         args.append(scope['bb'])
@@ -85,7 +94,12 @@ def add_sql(scope,tests,args,player=True):
                 tests.append('round(s.stack*100.0)/nullif(round(h.bb*100.0),0)'+op+'?')
                 args.append(scope[field])
     if scope.get('potType'):
-        if scope.get('_packed'):
+        if scope.get('_multi'):
+            if scope['potType']=='straddled':tests.append('h.straddle>0')
+            else:
+                tests.append('h.kind=?')
+                args.append(scope['potType'])
+        elif scope.get('_packed'):
             tests.append('((h.layout & 32767)/324)%7=?')
             args.append(1+POTS.index(scope['potType']))
         else:

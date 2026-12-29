@@ -4,7 +4,7 @@
 
 ![Euboulia free poker tracker](posters/en/00-cover.png)
 
-Euboulia 1.0.4 is a local cash game review tool for Windows x64. It supports English GG no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
+Euboulia 1.1.0 is a local cash game review tool for Windows x64. It supports GG, WPK (PKNG and PMS) and English PokerStars no-limit Hold’em cash game histories, profit graphs, all-in EV, player and group statistics, hand replay and CSV export.
 
 Free to use, with no subscription or sign-in. The application runs locally and keeps your hand histories on your PC.
 
@@ -17,6 +17,21 @@ Free to use, with no subscription or sign-in. The application runs locally and k
 
 Choose **简体中文** in the guide or change **Settings → Interface language**. The preference applies to all libraries. Back up the entire `local` directory with the app closed. Keep that directory private.
 
+## Table-aware HUD
+
+**Player Stats Popup** separates the table limit in the header from the number actually dealt in. A table listed as 8-max can have seven players. The card shows the room, posted stakes, ante, live straddle and positions. Select a table type to filter this card, then click **All tables** or right-click the selection to clear it. Counts on the table selector refer to distinct hands.
+
+The preflop report counts full opens of any size, with 3-bet opportunities only when raising is legal. Forced posts do not count as voluntary action. On short tables the position list follows the occupied seats. For verified vacant seats on WPK, the physical layout is preserved. WPK and PokerStars showdown indicators include multiway flops. GG showdown indicators use heads-up single-raised and 3-bet pots.
+
+## WPK and PokerStars
+
+In **Library management → New WPK / PokerStars library**, choose a TXT file, ZIP archive or folder. Auto detection can mix PKNG, PMS and PokerStars cash hands in one library. RAR files need to be unpacked separately. Keep GG histories in a GG library. Select your own screen name as Hero when importing shared histories.
+
+- Review stakes, positions, months and rooms under the profit chart. Select a row to filter the current view. The totals use player hands for rates, and each hand's own big blind for currency conversion.
+- In a 1/2/4 game one BB is 2. ST posts 2 BB. A forced blind does not count as VPIP, an open or a raise. Multi-board all-ins count once. Step through each runout in the replay.
+- Open **Issues & repairs** to review quarantined records. An uncertain action stays out of results. A compatible complete view of the same hand can supply a missing bet size on a later import. Original texts stay local.
+- See [format and analysis notes](CASH-FORMATS.md). The published GG benchmarks cover the GG storage engine only.
+
 ## Updates and quick index
 
 Open **Check for updates** in the sidebar. The app checks the public GitHub release daily by default. Disable this in the same panel for offline use. Only a user-initiated install downloads the Windows release. Checks do not send hands or statistics. The installer checks GitHub's SHA-256 digest, keeps the local library, backs up replaced files and restarts. Users of 1.0.0 and 1.0.1 must upgrade manually once. Close the old app first, back up its complete `local` folder, extract the new build to a separate writable folder and copy `local` next to `Euboulia.exe`.
@@ -27,7 +42,7 @@ Imports automatically build a compact action index. In 1.0.3, even a duplicate-o
 
 After the first import that adds hands and finishes indexing, an 11-chapter walkthrough opens. Revisit it under **Getting started → 2 · Review**. Duplicate-only imports and index rebuilds do not start it.
 
-Choose **Line Analysis → Quick filters** for 42 presets or save a combination of your own. Try BB vs BTN, then select 3-Bet to see how often you reraised a direct open. The direct-open filter accepts all open sizes unless you specify one. The fixed player card uses its own open band of 2 to under 3.3 BB. Six players must be dealt in. Quick filters exclude antes, straddles and cash drops. Postflop requires a raised pot and two players entering the flop. Choose **All** for the first decision on that street. A facing size switches this to the response to the first bet. IP/OOP follows postflop order relative to the identified opponent. Stack bands and preset ranges exclude the upper endpoint. Custom size ranges include both endpoints. Use **Run query** above one million hands. Large, uncached searches can take time while histories are decoded.
+Choose **Line Analysis → Quick filters** for 42 presets or save a combination of your own. Try BB vs BTN, then select 3-Bet to see how often you reraised a direct open. The direct-open filter accepts all open sizes unless you specify one. GG quick filters require six players dealt in and exclude antes, straddles and cash drops. WPK and PokerStars quick filters support 2–9 players and count decisions after forced posts. Postflop requires a raised pot and two players entering the flop. Choose **All** for the first decision on that street. A facing size switches this to the response to the first bet. IP/OOP follows postflop order relative to the identified opponent. Stack bands and preset ranges exclude the upper endpoint. Custom size ranges include both endpoints. Use **Run query** above one million hands. Large, uncached searches can take time while histories are decoded.
 
 ### Manual lines in 1.0.4
 
@@ -57,7 +72,7 @@ The comparisons use separate published runs, different hands and different stati
 
 ## Building Euboulia
 
-To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.0.0/Euboulia-Dependencies-Win64.zip) alongside the source folder. The PowerShell commands below require Visual Studio 2022 with MSVC x64, the Windows SDK and the .NET Framework 4.x C# compiler.
+To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.1.0/Euboulia-Dependencies-Win64.zip) alongside the source folder. The PowerShell commands below require Visual Studio 2022 with MSVC x64, the Windows SDK and the .NET Framework 4.x C# compiler.
 
 ## 中文说明
 
@@ -65,7 +80,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ![免费使用，开放源码](posters/zh/03-free.png)
 
-面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.0.4。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
+面向 Windows x64 的本地现金桌复盘工具，当前版本为 1.1.0。支持 Hero、单个玩家、手动分组和全体合计，可查看累计盈利曲线、位置表现、手牌明细、收藏和 CSV 导出。
 
 首次启动默认显示英文。点击教程右上角的「简体中文」可直接切换语言，继续浏览当前章节。也可在左下角 **Settings → Interface language** 选择「简体中文」，点击 **Save settings** 保存。
 
@@ -75,9 +90,13 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 将 `Euboulia-Win64.zip` 完整解压到有写入权限的目录，双击 `Euboulia.exe`。系统需要 Microsoft Edge WebView2 运行时。应用使用本机回环地址，牌库、缓存和窗口配置保存在同级 `local` 文件夹。备份时请退出应用再复制整个文件夹。请勿将使用过的目录当作安装包分发。
 
-进入「牌库管理与导入」，选择文件或目录，检查来源名称后开始导入。当前支持 GG 英文 `Poker Hand #` 格式的无限注德州扑克现金桌牌谱。目录递归读取 TXT 和 CSV，也可以直接选择单个 ZIP 或嵌套 ZIP。CSV 使用 UTF-8，每行的 `raw` 存放整手原文，`account_ids` 可选。来源名称只用于区分数据，修改名称不会转换牌谱格式。
+进入「牌库管理与导入」，选择文件或目录，检查来源名称后开始导入。普通 GG 库支持 GG 英文 `Poker Hand #` 格式的无限注德州扑克现金桌牌谱。目录递归读取 TXT 和 CSV，也可以直接选择单个 ZIP 或嵌套 ZIP。CSV 使用 UTF-8，每行的 `raw` 存放整手原文，`account_ids` 可选。来源名称只用于区分数据，修改名称不会转换牌谱格式。
 
 左侧点击「玩家统计 Popup」打开独立统计页，可直接切换 Hero、全体合计、分组合计或搜索玩家。日期和牌局筛选与盈利概览共用。
+
+统计卡会分别显示标称桌型和实际发牌人数，例如 8-max 实发 7 人。混合桌型按平台、盲注、前注、抓盲及位置分开。卡片手数按牌局计，点选桌型只筛选当前统计卡。点「全部桌型」或右键清除选择。
+
+翻前统计覆盖各种尺寸的完整开池。3Bet 只计有加注权的机会。前注和抓盲不算主动入池。WPK 经核实的空位保留物理位置，缺席者不计机会。WPK 和 PokerStars 的摊牌相关指标包含多人底池，GG 采用翻后单挑的单次加注池和 3Bet 底池。
 
 左下角「检查更新」默认每日向 GitHub 查询一次公开版信息，可关闭。不会上传牌谱或统计，确认安装时才下载 Windows 包，核对 GitHub 的 SHA-256 摘要、保留本地牌库、备份被替换的文件并重启。1.0.0 和 1.0.1 需要先手动升级一次。关闭旧版并备份整个 `local` 目录，解压新版至新的可写目录，首次启动前将 `local` 复制到新版 `Euboulia.exe` 旁。
 
@@ -85,7 +104,15 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 首次成功新增手牌并完成统计后，自动进入 11 节复盘教学。在左下角「使用教程 → 2 · 导入后」随时重看。仅导入重复手牌或补建索引不会触发。
 
-打开「线路分析 → 快捷筛选」，可使用 42 个预设，也能保存自己的组合。例如选 BB 对 BTN 再点 3-Bet，查看直接面对开池时再加注的频率。快捷筛选默认不限开池尺寸，固定玩家统计卡则使用 2 到不足 3.3 BB 的开池范围。限标准六人发牌，排除前注、抓盲和额外注入底池。翻后须翻前有加注且单挑进入翻牌。「全部」按本街首次决策，若指定面对下注尺寸则看对首次下注的回应。IP/OOP 以关键对手的翻后行动顺序判断。筹码和预设区间含下限、不含上限，自定义尺寸区间包含两端。超过一百万手时配好条件再点「查询」。大库首次查询可能需要读取大量牌谱，请留出解码时间。
+打开「线路分析 → 快捷筛选」，可使用 42 个预设，也能保存自己的组合。例如选 BB 对 BTN 再点 3-Bet，查看直接面对开池时再加注的频率。快捷筛选默认不限开池尺寸。GG 快捷筛选限六人发牌，排除前注、抓盲和额外注入底池。WPK 和 PokerStars 快捷筛选支持 2 至 9 人桌，按强制投入后的实际决策统计。翻后须翻前有加注且单挑进入翻牌。「全部」按本街首次决策，若指定面对下注尺寸则看对首次下注的回应。IP/OOP 以关键对手的翻后行动顺序判断。筹码和预设区间含下限、不含上限，自定义尺寸区间包含两端。超过一百万手时配好条件再点「查询」。大库首次查询可能需要读取大量牌谱，请留出解码时间。
+
+### WPK 和 PokerStars
+
+在「牌库管理与导入」点「新建 WPK / PokerStars 库」，选文件、文件夹或 ZIP。自动识别允许混合导入 PKNG、PMS 以及 PokerStars 英文无限注德州现金桌。RAR 需单独解压。多人视角的牌谱需在盈利概览设置自己的 Hero。
+
+曲线下方可以按级别、位置、月份或平台看明细。点击某一行筛选相同范围。1/2/4 的 1 BB 按 2 计算，ST 为 2 BB。强制抓盲不计入主动入池、开池或再加注。多次发牌按一手计入盈利，回放可查看各板。
+
+导入页的「异常与修复记录」保留无法确认的牌谱，供查看原文。遇到缺失尺寸，后续导入同手的完整视角可自动复核。[查看详细说明](CASH-FORMATS.md)。本页中 GG 库的索引大小与速度数据仅适用于 GG 牌库。
 
 ### 1.0.4 手动线路
 
@@ -107,7 +134,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ## 统计口径
 
-- **翻前行动** 的 VPIP 和 PFR 按有对应决策的玩家手计算。开池、防守和再加注表使用六人桌常规盲注样本。直接面对开池的 3Bet、Cold Call 和盲位防守限开池额为 2 BB 至不足 3.3 BB，排除已有跟注者的情况。
+- **翻前行动** 的 VPIP 和 PFR 按有对应决策的玩家手计算。直接面对开池的 3Bet、Cold Call 和盲位防守覆盖 2 至 9 人桌的完整开池，排除已有跟注者的情况。无法再加注时不计 3Bet 机会，仍可统计弃牌和跟注。
 - **翻后数据和行动线** 统计单挑单次加注底池（SRP）与单挑 3Bet 底池（3BP），排除翻前全下、挤压和多人底池。W$SD 和 WWSF 按已结算且净盈利大于零计胜。行动线各街的频率以前序行动吻合、当街有对应决策机会为分母。下方底池切换只影响翻后表和行动线，顶部保留合计。
 
 - **手数/小时** 使用当前筛选范围内每手的开始时间。同一手只计一次，多桌共用时间轴。相邻两手间隔超过 15 分钟时分场，累计各场首手至末手的秒数。没有时间跨度的场次同时排除手数和时长，无法计时时显示「—」。点击数字可看计时手牌、有效时长和场次。多人范围显示合计速度。
@@ -116,7 +143,7 @@ To build from source, use the matching [`Euboulia-Dependencies-Win64.zip`](https
 
 ## 从源码构建
 
-使用 Windows PowerShell、Visual Studio 2022 的 MSVC x64 C++ 工具和 Windows SDK，以及系统 .NET Framework 4.x 的 C# 编译器。仓库不跟踪运行库、预编译依赖、构建输出和个人数据。将配套的 [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.0.0/Euboulia-Dependencies-Win64.zip) 放在源码根目录的上一级，在含 `Build.ps1` 的根目录执行以下命令。
+使用 Windows PowerShell、Visual Studio 2022 的 MSVC x64 C++ 工具和 Windows SDK，以及系统 .NET Framework 4.x 的 C# 编译器。仓库不跟踪运行库、预编译依赖、构建输出和个人数据。将配套的 [`Euboulia-Dependencies-Win64.zip`](https://github.com/Lydian815/Euboulia/releases/download/v1.1.0/Euboulia-Dependencies-Win64.zip) 放在源码根目录的上一级，在含 `Build.ps1` 的根目录执行以下命令。
 
 ```powershell
 Expand-Archive -LiteralPath ..\Euboulia-Dependencies-Win64.zip -DestinationPath .

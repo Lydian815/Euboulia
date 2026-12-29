@@ -27,7 +27,7 @@ def number(value):
     check(type(value) in (int,float) and 0<=value<=100000 and round(value,2)==value)
     return round(value*100)
 
-def filters(q):
+def filters(q,multi=False):
     check(isinstance(q,dict))
     t=q.get('stage',0)
     check(type(t)==int and 0<=t<=3)
@@ -40,10 +40,13 @@ def filters(q):
     else:
         check(key in PRE)
         code=PRE.index(key)
+    seat_codes={**frames.POSITION,'ST':9,'BTN/ST':10} if multi else frames.POSITION
+    allowed=seat_codes if multi else ('UTG','HJ','CO','BTN','SB','BB')
+    check(q.get('liveBlind','any') in (('any','straddle','normal') if multi else ('any',)))
     def positions(k):
         a=q.get(k,[])
-        check(type(a)==list and all(p in ('UTG','HJ','CO','BTN','SB','BB') for p in a))
-        return sum(1<<frames.POSITION[p] for p in set(a))
+        check(type(a)==list and all(isinstance(p,str) and p in allowed for p in a))
+        return sum(1<<seat_codes[p] for p in set(a))
     spans=q.get('depth',[])
     check(type(spans)==list and len(spans)<=6)
     ranges=[]
@@ -69,7 +72,7 @@ def filters(q):
     pot=['不限','SRP','3BP','4BP'].index(q.get('pot','不限'))
     page=q.get('page',0)
     check(type(page)==int and 0<=page<=100000000)
-    return (fv.U*27)(t,code,positions('me') or 511,positions('opp'),relative,
+    return (fv.U*27)(t,code,positions('me') or (2047 if multi else 511),positions('opp'),relative,
                      int(q.get('effective') is True),pot,ACTIONS.get(action,0),40*page,len(spans),
                      inclusive,lo,hi,400 if q.get('prefetch') is True else 40,*ranges)
 
@@ -112,8 +115,12 @@ def engine():
 
 def calculate(db,scope,q):
     started=time.monotonic()
-    args=filters(q)
+    multi=getattr(db,'multi',False)
+    args=filters(q,multi)
     if scope.get('relation')=='direct':raise ValueError('Choose table or VPIP for quick filters.')
+    if multi:
+        import multi_quick
+        return multi_quick.calculate(db,scope,q,args)
     view=fv.view(db)
     if not view:raise ValueError('请先在「牌库管理与导入」补建统计索引。')
     plan=fv.makeplan(db,scope,view)

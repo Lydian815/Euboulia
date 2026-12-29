@@ -144,6 +144,7 @@ struct Hand {
             else if(j==1)pos=n==2?8:7;
             else if(j==2)pos=8;
             else if(n>=6 && j==3)pos=0;
+            else if(n==8 && j==4)pos=1;
             else pos=6-n+j;
             s[seq[j]].pos=pos;
         }

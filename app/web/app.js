@@ -22,6 +22,9 @@ export const pager=(a,p,n,size=50)=>`<div class="row pager"><small>${tr("共")} 
 const nav=[['/overview',tr("盈利概览"),'chart'],['/hands',tr("手牌记录"),'cards'],['/players',tr("玩家与分组"),'layers'],['/research/lines',tr("线路分析"),'flow'],['/popup',tr("玩家统计 Popup"),'layout'],['/positions',tr("位置表现"),'bars']]
 const pageName=x=>nav.find(([k])=>k===x)?.[1]||''
 const pots={'':tr("不限"),unraised:tr("未加注"),limped:tr("跛入"),single_raised:tr("单次加注"),three_bet:'3-Bet',four_bet_plus:tr("4-Bet 及以上"),straddled:tr("抓盲")}
+const cashDefaults={currency:'',straddle:null}
+const cashCurrencies=['CNY','USD','EUR','GBP','$']
+const filterDefaults=()=>S.meta.multi?{...gameDefaults,...cashDefaults}:gameDefaults
 const gameDefaults={bb:null,minStack:null,maxStack:null,dealtMin:null,dealtMax:null,potType:''}
 const positions=['UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB']
 const positionName=p=>p==='未知'?tr('未知'):p
@@ -94,11 +97,11 @@ export const who=(s=S.scope)=>label(s.subject)+(s.opponent?' → '+label(s.oppon
 export const period=(s=S.scope)=>s.start||s.end?(s.start||tr("最早"))+' – '+(s.end||tr("最近")):tr("全部时间")
 let previousScope
 export function normalizeScope(raw){
- const defaults=blankScope()
+ const defaults={...blankScope(),...(S.meta.multi?cashDefaults:{})}
  if(!raw||typeof raw!=='object'||Array.isArray(raw)||Object.keys(raw).some(k=>!Object.hasOwn(defaults,k)))throw Error(tr("筛选字段不受支持"))
  const s={...defaults,...raw}
  if(!['label','verified'].includes(s.mode)||!['table','vpip'].includes(s.relation)||!['BB','USD'].includes(s.unit)||typeof s.source!=='string'||![null,true,false].includes(s.showdown))throw Error(tr("身份、对手关系、单位、来源或摊牌条件无效"))
- if(!Array.isArray(s.positions)||s.positions.some(k=>!positions.includes(k)&&k!=='未知'))throw Error(tr("位置列表无效"))
+ if(!Array.isArray(s.positions)||s.positions.some(k=>!(S.meta.positions||positions).includes(k)&&k!=='未知'))throw Error(tr("位置列表无效"))
  for(const x of [s.subject,s.opponent]){
   if(x===null)continue
   if(x===s.subject&&x.hero===true&&Object.keys(x).length===1&&s.mode==='label')continue
@@ -108,7 +111,8 @@ export function normalizeScope(raw){
  if(s.start&&s.end&&s.start>s.end)throw Error(tr("结束日期不能早于开始日期"))
  for(const n of [s.lo,s.hi])if(n!==null&&(!Number.isSafeInteger(n)||n<1))throw Error(tr("手牌序号应为正整数"))
  if((s.lo===null)!==(s.hi===null)||s.lo!==null&&s.lo>s.hi)throw Error(tr("请提供完整且有序的手牌区间"))
- if(s.bb!==null&&(!Number.isFinite(s.bb)||s.bb<=0))throw Error(tr("每手大盲必须是大于零的美元金额"))
+ if(s.bb!==null&&(!Number.isFinite(s.bb)||s.bb<=0))throw Error(english?'Big blind must be positive.':'大盲金额必须大于零。')
+ if(S.meta.multi&&(s.currency!==''&&!cashCurrencies.includes(s.currency)||s.straddle!=null&&(!Number.isFinite(s.straddle)||s.straddle<0)))throw Error(english?'Check the currency and straddle amount.':'请检查币种和抓盲金额。')
  for(const n of [s.minStack,s.maxStack])if(n!==null&&(!Number.isFinite(n)||n<0))throw Error(tr("目标玩家开局筹码应为非负数"))
  for(const n of [s.dealtMin,s.dealtMax])if(n!==null&&(!Number.isInteger(n)||n<2||n>9))throw Error(tr("发牌人数应为 2 至 9 的整数"))
  if(s.maxStack!==null&&s.minStack>s.maxStack||s.dealtMax!==null&&s.dealtMin>s.dealtMax)throw Error(tr("筹码或人数的下限不能大于上限"))
@@ -118,7 +122,7 @@ export function normalizeScope(raw){
 function gameTags(s){
  const range=(a,b)=>a==null&&b==null?'':a==null?'≤ '+b:b==null?'≥ '+a:a===b?String(a):a+'–'+b
  const chips=range(s.minStack,s.maxStack),seats=range(s.dealtMin,s.dealtMax)
- return {bb:s.bb!=null?tr("大盲 $")+s.bb:'',stack:chips?tr("开局")+' '+chips+' BB':'',dealt:seats?tr("发牌")+' '+seats+' '+tr("人"):'',potType:s.potType?tr("翻前底池")+' '+pots[s.potType]:''}
+ return {currency:s.currency||'',bb:s.bb!=null?(S.meta.multi?'BB ':tr("大盲 $"))+s.bb:'',straddle:s.straddle!=null?(s.straddle===0?(english?'No straddle':'无抓盲'):'ST '+s.straddle):'',stack:chips?tr("开局")+' '+chips+' BB':'',dealt:seats?tr("发牌")+' '+seats+' '+tr("人"):'',potType:s.potType?tr("翻前底池")+' '+pots[s.potType]:''}
 }
 const gameText=s=>Object.values(gameTags(s)).filter(Boolean).join(' · ')
 window.sandGameSummary=gameText
@@ -126,7 +130,8 @@ function gameFields(s){
  const field=(name,title,attrs)=>`<label>${title}<input name="${name}" type="number" ${attrs} placeholder="${tr("不限")}" value="${esc(s[name])}"></label>`
  const seats='min="2" max="9" step="1"',chips='min="0" step="any"'
  return `<details id="game-conditions"><summary>${tr("牌局条件")}${gameText(s)?` ${tr("· 已筛选")}`:''}</summary><div class="fields">
- ${field('bb',tr("每手大盲（美元）"),chips)}
+ ${S.meta.multi?`<div class="row"><label>${english?'Currency':'币种'}<select name="currency">${options([['',tr('不限')],...cashCurrencies.map(x=>[x,x==='$'?(english?'$ · Unspecified':'$ · 未声明币种'):x])],s.currency||'')}</select></label>
+ ${field('bb',english?'Big blind':'大盲金额',chips)}${field('straddle',english?'Straddle · 0 for none':'抓盲金额 · 0 表示无抓盲',chips)}</div>`:field('bb',tr("每手大盲（美元）"),chips)}
  <div class="row">${field('minStack',tr("开局筹码下限（BB）"),chips)}${field('maxStack',tr("开局筹码上限（BB）"),chips)}</div>
  <div class="row">${field('dealtMin',tr("最少发牌人数"),seats)}${field('dealtMax',tr("最多发牌人数"),seats)}</div>
  <label>${tr("翻前底池类型")}<select name="potType">${options(Object.entries(pots),s.potType)}</select></label>
@@ -155,6 +160,7 @@ function clearScope({scopeKey:key,scopeValue:value}){
  case 'stack':return apply({minStack:null,maxStack:null})
  case 'dealt':return apply({dealtMin:null,dealtMax:null})
  case 'range':return apply({lo:null,hi:null})
+ case 'currency':case 'straddle':return apply({[key]:cashDefaults[key]})
  case 'showdown':case 'bb':case 'source':case 'potType':return apply({[key]:blankScope()[key]})
  }
 }
@@ -217,7 +223,7 @@ export async function render(){
  try{
 
  if(S.page==='/research/lines')await renderAnalysis(ctx)
- else if(!S.meta.hands)root.innerHTML=`<section class="start-screen"><span class="edition">${brand}</span><h1>${tr("导入第一批手牌")}</h1><p>${tr("选择 GG 现金桌手牌文件或文件夹，查看盈利、全下 EV 和个人抽水。所有数据保存在本机。")}</p>${btn('library',tr("打开牌库管理与导入"),'','btn solid')}<small>${tr("支持 TXT、ZIP 和含 raw 列的 CSV")}</small></section>`
+ else if(!S.meta.hands)root.innerHTML=`<section class="start-screen"><span class="edition">${brand}</span><h1>${tr("导入第一批手牌")}</h1><p>${S.meta.multi?(english?'Choose a WPK, PMS or PokerStars cash history. You can also import a folder or ZIP.':'选择 WPK、PMS 或 PokerStars 现金桌牌谱，支持文件夹和 ZIP。'):(english?'Import GG cash hands here. Create a separate WPK / PokerStars library for other rooms.':'当前牌库支持 GG 现金桌。在牌库管理中可另建 WPK / PokerStars 库。')}</p>${btn('library',tr("打开牌库管理与导入"),'','btn solid')}<small>${S.meta.multi?'WPK · PKNG / PMS · PokerStars · TXT / ZIP':tr("支持 TXT、ZIP 和含 raw 列的 CSV")}</small></section>`
  else if(S.page==='/players')await players(ctx)
  else await showResults(ctx)
  if(!signal.aborted)root.scrollTop=S.scroll[S.page]||0
@@ -228,7 +234,7 @@ function filters(){
  dialog(tr("筛选结果"),`<form id="filters" class="fields">${dates(s.start,s.end)}
  <label>${tr("位置")}</label><div class="row">${[...new Set([...(S.meta.positions||positions),...s.positions])].map(p=>`<label class="choice" title="${english?'Right-click a selected position to deselect it':'右键可取消已选位置'}"><input type="checkbox" name="position" value="${esc(p)}" ${s.positions.includes(p)?'checked':''}>${esc(positionName(p))}</label>`).join('')}</div>
  <label>${tr("摊牌状态")}<select name="show">${options([['null',tr("全部")],['true',tr("摊牌")],['false',tr("未摊牌")]],s.showdown)}</select></label>
- <label>${tr("计价单位")}<select name="unit">${options([['BB',tr("BB · 按当手大盲折算")],['USD',tr("USD · 美元")]],s.unit)}</select></label>
+ <label>${tr("计价单位")}<select name="unit">${options(S.meta.multi?[['BB','BB · WPK / PokerStars']]:[['BB',tr("BB · 按当手大盲折算")],['USD',tr("USD · 美元")]],s.unit)}</select></label>
  <label>${tr("来源")}<select name="source">${options([['',tr("全部来源")],...(S.meta.sources||[]).map(x=>[x,x])],s.source)}</select></label>
  ${gameFields(s)}
  ${previousScope?btn('undo-scope',tr("撤销上一次范围变更")):''}
@@ -268,17 +274,17 @@ async function action(a,v,b){
  case 'rail':S.fold=!S.fold;$('.layout').classList.toggle('folded',S.fold);write('fold',S.fold);return
  case 'retry':return render()
  case 'cancel':controller.abort();$('#content').innerHTML=empty(tr("查询已取消。"),btn('retry',tr("重新查询")));return
- case 'reset':return apply({...blankScope(),mode:S.scope.mode,unit:S.scope.unit})
+ case 'reset':return apply({...blankScope(),...filterDefaults(),mode:S.scope.mode,unit:S.scope.unit})
  case 'filter':return filters()
  case 'clearOpponent':return apply({opponent:null})
  case 'unzoom':return apply({lo:null,hi:null})
- case 'game-clear':{const form=$('#filters',top());for(const key of Object.keys(gameDefaults))form.elements[key].value='';return}
+ case 'game-clear':{const form=$('#filters',top());for(const key of Object.keys(filterDefaults()))form.elements[key].value='';return}
  case 'undo-scope':if(previousScope){const s=previousScope;apply(s,S.page,true);previousScope=undefined}return
  case 'apply':{const form=$('#filters',top()),g=$('#game-conditions',form)
  if(g.querySelector('input:invalid'))g.open=true
  if(!form.reportValidity())return
  const f=new FormData(form),game={}
- for(const k of Object.keys(gameDefaults))game[k]=k==='potType'?f.get(k):f.get(k)===''?null:Number(f.get(k))
+ for(const k of Object.keys(filterDefaults()))game[k]=k==='potType'||k==='currency'?f.get(k):f.get(k)===''?null:Number(f.get(k))
  try{normalizeScope(game)}catch(e){g.open=true;throw e}
  return apply({...game,start:f.get('start'),end:f.get('end'),positions:f.getAll('position'),showdown:JSON.parse(f.get('show')),unit:f.get('unit'),source:f.get('source')})}
  case 'more':return more()
@@ -359,6 +365,11 @@ async function boot(){
   sessionStorage.removeItem('lib-notice')
   library()
   const recent=$('#recent-libraries',top())
+  if(action==='cash'){$('#file-path',top())?.focus();return}
+  if(action==='cash-repair'&&S.meta.multi){
+   await taskAction('cash-issues',1).catch(e=>toast(e.message))
+   return
+  }
   if(recent&&action!=='restore'){recent.open=true;recent.scrollIntoView({block:'nearest'})}
   toast(({trash:tr("已移入最近删除，可随时恢复"),restore:tr("已恢复到我的牌库"),purge:tr("本地牌库已永久删除")})[action])
  }

@@ -49,11 +49,26 @@ class Handler(BaseHTTPRequestHandler):
           and self.headers.get('Sec-Fetch-Site','none') in ('same-origin','none'))
     def do_GET(self):
         if not self.allowed():return self.error(403,'仅允许同源本机访问。')
+        desktop=self.server.desktop
+        if desktop:
+            if self.path==desktop.entry:
+                self.send_response(303)
+                self.send_header('Location','/')
+                self.send_header('Set-Cookie',desktop.cookie+'; Path=/; HttpOnly; SameSite=Strict')
+                self.send_header('Cache-Control','no-store')
+                self.send_header('Referrer-Policy','no-referrer')
+                self.send_header('Content-Length','0')
+                self.end_headers()
+                return
+            if not desktop.authorized(self.headers):
+                return self.error(403,'Reopen Euboulia.app to start a session. 请重新打开 Euboulia.app。')
         path=urlsplit(self.path).path
         if path=='/favicon.ico':return self.send(b'','image/x-icon',204)
         file=WEB/'index.html' if path in ROUTES else ASSETS.get(path)
         if not file:return self.error(404,'页面不存在。')
         content=file.read_bytes()
+        if desktop and file.name=='index.html':
+            content=content.replace(b'<html ',b'<html data-desktop="mac" ',1)
         if file.name=='index.html' and language(self.server.home)=='zh-CN':
             content=content.replace(b'lang="en"',b'lang="zh-CN"',1)
         self.send(content,MIME[file.suffix])
@@ -61,12 +76,24 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():return self.error(403,'仅允许同源本机访问。')
         if not self.path.startswith('/api/'):return self.error(404,'接口不存在。')
         if self.headers.get_content_type()!='application/json':return self.error(415,'接口只接收 application/json。')
+        desktop=self.server.desktop
+        if desktop:
+            if not desktop.authorized(self.headers):return self.error(403,'Open Euboulia.app')
+            if not desktop.begin():return self.error(409,'Exiting Euboulia')
+        try:self.post()
+        finally:
+            if desktop:desktop.end()
+    def post(self):
         try:
             n=int(self.headers.get('Content-Length','0'))
             if n<1 or n>LIMIT:return self.error(413,'请求正文不应超过 8 MiB，导入请传本地文件路径。')
             msg=json.loads(self.rfile.read(n).decode('utf-8-sig'))
             if not isinstance(msg,dict):raise ValueError('请求需为 JSON 对象。')
             op=self.path[5:]
+            if op=='desktop' and self.server.desktop:
+                if self.headers.get('Origin')!='http://127.0.0.1:'+str(self.server.server_port):
+                    return self.error(403,'Local window required')
+                return self.send(self.server.desktop.call(msg))
             if op in ('updates','update-state'):
                 if not self.server.updates:raise ValueError('Unavailable in recovery mode')
                 if op=='updates' and self.headers.get('Origin')!='http://127.0.0.1:'+str(self.server.server_port):
@@ -122,7 +149,8 @@ def open_workspace(home):
 class LocalServer(ThreadingHTTPServer):
     daemon_threads=True
     request_queue_size=48
-    allow_reuse_address=False
+    allow_reuse_address=sys.platform=='darwin'
+    desktop=None
 
 def wait_for_launcher():
     # Spawn in managed mode inherits the launcher's pipe on Windows.
@@ -147,7 +175,7 @@ def wait_for_launcher():
             return
     sys.stdin.readline()
 
-def run():
+def run(desktop=None):
     parser=argparse.ArgumentParser()
     parser.add_argument('--home',type=Path,default=data_folder())
     parser.add_argument('--port',type=int,default=0)
@@ -158,11 +186,13 @@ def run():
     if sys.stdout:sys.stdout.reconfigure(errors='replace')
     with LocalServer(('127.0.0.1',args.port),Handler) as host:
         host.home=args.home
+        host.desktop=desktop
         host.workspace=open_workspace(args.home)
         host.updates=updater.Manager(args.home,host.workspace,args.managed) if isinstance(host.workspace,Workspace) else None
         url='http://127.0.0.1:'+str(host.server_port)+'/'
         print('Euboulia   '+url+'\n仅在本机运行。按 Ctrl+C 安全退出。',flush=True)
-        if args.ready_file:args.ready_file.write_text(url,encoding='utf8')
+        if desktop:desktop.start(host,url)
+        elif args.ready_file:args.ready_file.write_text(url,encoding='utf8')
         if args.managed:
             def on_launcher_exit():
                 try:wait_for_launcher()

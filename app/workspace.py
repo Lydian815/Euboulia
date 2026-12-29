@@ -68,7 +68,10 @@ def revision(db,key):
         coalesce((SELECT max(seq) FROM alias_events),0),
         (SELECT value FROM sand_meta WHERE key='identity'),
         (SELECT count(*) FROM saved_groups WHERE archived=1)""").fetchone()
-    return f'{key}-{r[2]}-{r[0]}-{r[1]}-{r[3]}'
+    version=f'{key}-{r[2]}-{r[0]}-{r[1]}-{r[3]}'
+    if db.multi:
+        version+='-c'+str(db.execute("SELECT coalesce((SELECT value FROM sand_meta WHERE key='multi_revision'),0)").fetchone()[0])
+    return version
 
 
 def hand_files(folder):
@@ -96,6 +99,7 @@ class Workspace:
         self.root.mkdir(parents=True,exist_ok=True)
         self.catalog=self.home/'workspace.json'
         self.gate=threading.RLock()
+        self.wpk=None
         self.pending={}
         self.task={'state':'idle'}
         self.halt=threading.Event()
@@ -140,20 +144,27 @@ class Workspace:
     def path(self,key):
         if not isinstance(key,str) or not re.fullmatch('[a-zA-Z0-9_-]{1,64}',key):raise ValueError('牌库编号无效。')
         return self.root/(key+'.db')
-    def setup(self,key,create=False):
+    def setup(self,key,create=False,multi=False):
         p=self.path(key)
         if not create and not p.is_file():raise ValueError('本地牌库文件缺失。请从备份恢复该文件。')
         if key in self.initialized:return
         exists=p.exists()
         if exists:check_existing(p)
         with closing(store.connect(p)) as db:
-            if not exists:
+            if not exists and multi:
+                import multi_store
+                multi_store.initialize(db)
+            elif not exists:
                 import packed_store
                 packed_store.initialize(db)
             elif not db.v2:
                 store.init(db);stats.init(db);db.executescript(identity.SCHEMA)
                 if db.execute('PRAGMA user_version').fetchone()[0]==0:db.execute('PRAGMA user_version=1')
+            if db.multi:
+                import multi_store
+                multi_store.upgrade(db)
             store.recover(db)
+            if db.multi and key in self.data['libraries']:self.data['libraries'][key]['multi']=True
         self.initialized.add(key)
     def save(self):
         temp=self.catalog.with_suffix('.tmp')
@@ -298,6 +309,11 @@ class Workspace:
             with closing(store.connect(self.path(key))) as db:
                 db.execute('BEGIN');identity.bind_views(db)
                 rec=self.snapshot(key,db)
+                rec['multi']=db.multi
+                if db.multi:
+                    import multi_store
+                    rec['positions']=list(multi_store.POSITIONS)
+                    rec['straddled']=db.execute('SELECT count(*) FROM hands WHERE straddle>0').fetchone()[0]
                 if db.scans and db.native_rows and rec['hands']:
                     import quick_index
                     rec['quickIndex']=quick_index.status(db)
@@ -318,7 +334,7 @@ class Workspace:
                         with closing(store.connect(self.path(k).as_uri()+'?mode=ro',uri=True)) as other:
                             count=maintenance.count(other)
                     except (ValueError,OSError,sqlite3.Error):pass
-                libraries.append(dict(id=k,name=item['name'],active=k==key,hands=count,bytes=self.library_size(k)))
+                libraries.append(dict(id=k,name=item['name'],multi=item.get('multi',False),active=k==key,hands=count,bytes=self.library_size(k)))
             rec['trash']=[dict(id=k,name=t['item']['name'],hands=t['hands'],bytes=self.library_size(k),
                 at=t['at'],ticket=t['ticket']) for k,t in reversed(self.data.get('trash',{}).items())]
             item=self.data['libraries'][key]
@@ -345,6 +361,10 @@ class Workspace:
         source=identity.title(body.get('source','GG'))
         limit=body.get('limit')
         if limit is not None and (type(limit)!=int or limit<1):raise ValueError('手数上限需为正整数。')
+        if self.data['libraries'][self.current].get('multi'):
+            import multi_store
+            if body.get('native'):raise ValueError('WPK / PokerStars · TXT / ZIP')
+            return multi_store.preview(path,body.get('format','all'),limit,self.home)
         details={}
         if path.is_dir():
             files=hand_files(path)
@@ -403,6 +423,9 @@ class Workspace:
             try:
                 with closing(store.connect(self.path(key))) as db:
                     if prepare_only:batch=dict(id=None,added=0,message='',status='done')
+                    elif db.multi:
+                        import multi_store
+                        batch=multi_store.write(db,path,limit,progress,self.halt.is_set,body.get('format','all'))
                     else:batch=import_source(db,path,limit,progress,self.halt,source,self.home)
                     state=batch['status']
                     if state=='done' and db.scans and db.native_rows and (prepare_only or batch['added'] or batch.get('duplicates')):
@@ -455,7 +478,7 @@ class Workspace:
             except Exception as exc:progress(dict(message='发布失败。'+str(exc)[:550],added=0))
             finally:
                 with self.gate:
-                    if state=='done' and (self.task.get('added') or prepare_only or self.task.get('autoRepair')):
+                    if state=='done' and (self.task.get('added') or self.task.get('enriched') or self.task.get('matched') or self.task.get('conflicts') or prepare_only or self.task.get('autoRepair')):
                         self.epoch+=1
                         self.lines.clear();self.profiles.clear();self.summary.clear()
                     if (state=='done' and not prepare_only and batch.get('added',0)>0
@@ -468,6 +491,7 @@ class Workspace:
         self.worker.start()
         return self.job()
     def stop(self):
+        if self.wpk:self.wpk.stop()
         self.halt.set()
         if self.worker:self.worker.join(timeout=15)
         fast_view.release()
@@ -491,7 +515,7 @@ class Workspace:
             epoch=self.epoch
         try:
             reply=self.handle(op,body,event)
-            if op in ('quick','lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
+            if op in ('profit-table','basic-stats','quick','lines','basic-stats','chart-fees','overview','positions','hands','hand','players','player-names','export'):
                 with self.gate:
                     if self.epoch!=epoch:raise Stale('读取期间牌库或名单已变更，请重新打开当前版本。')
                 if event.is_set():raise InterruptedError()
@@ -499,6 +523,12 @@ class Workspace:
         finally:
             with self.gate:self.pending.pop(rid,None)
     def handle(self,op,b,event):
+        if op.startswith('wpk-'):
+            with self.gate:
+                if self.wpk is None:
+                    from wpk_import import TrialLibrary
+                    self.wpk=TrialLibrary(self.home)
+            return self.wpk.handle(op,b,event,local_path)
         if op=='meta':return self.meta()
         if op=='job':return self.job()
         if op=='job-cancel':
@@ -509,7 +539,7 @@ class Workspace:
         if op=='preflight':return self.preflight(b)
         if op in ('library-trash','library-restore','library-purge'):
             with self.gate:return self.manage_library(op,b)
-        write=op in ('library-new','library-switch','import','prepare-stats','alias-save','hero-set',
+        write=op in ('cash-repair','library-new','library-switch','import','prepare-stats','alias-save','hero-set',
                      'alias-remove','bookmark-save','bookmark-remove','star','save-group','delete-group','job-cancel')
         with self.gate:
             key=self.current
@@ -521,6 +551,13 @@ class Workspace:
                     if key!=self.current:raise Stale('牌库已切换，请刷新页面。')
                     self.ensure_free()
                     self.check(key,db,b)
+                    if op=='cash-repair':
+                        import cash_repair
+                        if not db.multi or type(b.get('dryRun')) is not bool:
+                            raise ValueError('Select a WPK / PokerStars library and repair mode')
+                        if b.get('library',key)!=key or not b.get('generation'):
+                            raise Stale('请重新打开牌库。')
+                        return cash_repair.start(self,key,b['dryRun'])
                     if op=='hero-set':
                         if not b.get('generation') or 'id' not in b:raise Stale('请重新打开牌库。')
                         who=b['id']
@@ -537,9 +574,10 @@ class Workspace:
                         name=identity.title(b.get('name'))
                         if any(lib['name']==name for lib in self.data['libraries'].values()):raise ValueError('此牌库名称已存在。')
                         other=uuid.uuid4().hex
-                        self.setup(other,create=True)
+                        multi=b.get('multi') is True
+                        self.setup(other,create=True,multi=multi)
                         def create():
-                            self.data['libraries'][other]=dict(name=name);self.data['active']=other
+                            self.data['libraries'][other]=dict(name=name,multi=multi);self.data['active']=other
                         self.mutate(create);self.epoch+=1
                         return self.meta()
                     if op=='library-switch':
@@ -573,6 +611,16 @@ class Workspace:
             db.set_progress_handler(lambda:int(event.is_set()),10000)
             db.execute('BEGIN')
             self.check(key,db,b)
+            if op=='cash-issues' and db.multi:
+                page=max(1,int(b.get('page',1)))
+                return dict(total=db.execute('SELECT count(*) FROM hand_issues').fetchone()[0],
+                    recovered=db.execute("SELECT count(*) FROM hands WHERE repairs<>'' AND active=1").fetchone()[0],
+                    reasons=[dict(r) for r in db.execute('SELECT reason,count(*) n FROM hand_issues GROUP BY reason ORDER BY n DESC LIMIT 12')],
+                    rows=[dict(r) for r in db.execute('SELECT rowid AS id,source,site,reason FROM hand_issues ORDER BY rowid DESC LIMIT 20 OFFSET ?',((page-1)*20,))])
+            if op=='cash-record' and db.multi:
+                r=db.execute('SELECT i.raw,i.reason,i.member,i.ordinal,b.filename FROM hand_issues i LEFT JOIN batches b ON i.batch_id=b.id WHERE i.rowid=?',(int(b['id']),)).fetchone()
+                if not r:raise ValueError('No such record')
+                return dict(reason=r['reason'],raw=store.unpack(r['raw']),member=r['member'],filename=r['filename'],ordinal=r['ordinal'])
             if op=='batches':return dict(rows=[dict(r) for r in db.execute('SELECT * FROM batches ORDER BY id DESC LIMIT 100')])
             if op=='bookmarks':return dict(rows=[dict(dict(r),value=json.loads(r['value'])) for r in db.execute('SELECT * FROM bookmarks ORDER BY rowid DESC')])
             identity.bind_views(db)
@@ -615,9 +663,15 @@ class Workspace:
                 s=identity.scope_for(db,raw,request.get('roles') or {})
                 return self.lines.run(db,revision(db,key),raw,s,request,event.is_set)
             s=identity.scope_for(db,raw)
-            if op=='basic-stats':
+            if op=='basic-stats' and not db.multi:
                 import basic_stats
-                return basic_stats.calculate(db,s,b.get('batch',0))
+                return basic_stats.calculate(db,s,b.get('batch',0),b.get('tableType',''))
+            if op=='profit-table':
+                import profit_table
+                return profit_table.calculate(db,s)
+            if op=='basic-stats' and db.multi:
+                import multi_card
+                return multi_card.calculate(db,s,b.get('batch',0),b.get('tableType',''))
             if op=='chart-fees':
                 import chart_fees
                 tag=(key,revision(db,key),json.dumps(raw,sort_keys=True,ensure_ascii=False))

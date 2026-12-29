@@ -1,5 +1,9 @@
 from pathlib import Path
+import sys
+
 def data_folder():
+    if sys.platform=='darwin':
+        return Path.home()/'Library'/'Application Support'/'Euboulia'
     return Path(__file__).resolve().parent/'local'
 
 def language(home):

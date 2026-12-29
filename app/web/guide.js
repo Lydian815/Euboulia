@@ -6,16 +6,16 @@ const pick=(zh,en)=>english?en:zh
 const intro=[
  {
   icon:'import', label:pick('导入手牌','Import hands'),
-  title:pick('从一份 GG 牌谱开始','Start with a GG hand history'),
-  text:pick('打开左下角「牌库管理与导入」，选择 GG 英文现金桌牌谱。多份 TXT 可以直接选文件夹，压缩包请选择最外层 ZIP。','Open Libraries & Import at the bottom left. Choose a folder of English GG cash game TXT files, or select the outermost ZIP file.'),
-  action:pick('保留来源名 GG，点「开始导入」。核对手牌文件和磁盘空间后确认，等统计完成再点「查看已发布数据」。','Keep GG as the source and select Start import. Check the files and free space, confirm, then choose View imported data when indexing finishes.'),
-  note:pick('牌谱保存在本机。CSV 每行一手，raw 列需要包含完整牌谱。','Hands stay on this device. For CSV, put one complete hand per row in the raw column.'),
+  title:pick('选择牌库和牌谱格式','Choose a library for your hands'),
+  text:pick('打开左下角「牌库管理与导入」。GG 英文现金桌使用普通库，WPK、PMS 和 PokerStars 请选择「新建 WPK / PokerStars 库」。','Open Libraries & Import. Use a regular library for GG, or New WPK / PokerStars library for PKNG, PMS and PokerStars cash hands.'),
+  action:pick('选择 TXT、文件夹或最外层 ZIP，点「开始导入」。核对文件和磁盘空间后确认，完成后点「查看已发布数据」。','Choose a TXT file, folder or outermost ZIP. Select Start import, check the files and disk space, then confirm. Choose View imported data when ready.'),
+  note:pick('牌谱保存在本机。GG 库也支持包含完整 raw 原文的 CSV。','Hands stay on this device. GG libraries also accept CSV files with a full history in the raw column.'),
   route:'library'
  },
  {
   icon:'sliders',label:pick('选择玩家','Choose players'),
   title:pick('先确认你在看谁的牌','Choose whose hands to review'),
-  text:pick('「盈利概览」默认按牌谱中的 Hero 标记汇总。要看指定账号，点「设置 Hero」搜索昵称，或点「选玩家」临时切换。','Overview uses the Hero tags in your hands by default. Use Set Hero to choose an account, or Select player to switch temporarily.'),
+  text:pick('共享牌谱里可能有多个导出视角。请在「盈利概览」点「设置 Hero」指定自己的昵称，也可点「选玩家」临时切换。','Shared histories can contain several viewpoints. Use Set Hero in Overview to choose your account, or Select player to switch temporarily.'),
   action:pick('点右上角「筛选」，选日期、位置或大盲级别。常用条件可以存到左侧「常用筛选」。','Use Filters at the top right to narrow the dates, positions or stake. Save selections you use often under Saved Filters.'),
   note:pick('全体合计会把同桌输赢相抵。看自己的赢率时，选 Hero 或单个玩家。','At the same table, opposing results cancel out. Choose Hero or a single player for an individual win rate.'),
   route:'/overview'
@@ -24,7 +24,7 @@ const intro=[
   icon:'chart',label:tr('盈利概览'),
   title:pick('读懂四条盈利曲线','Read the four graph lines'),
   text:pick('绿线是净盈利，蓝线和红线分别是摊牌与非摊牌盈利，橙线是 All-in EV。点图例可以隐藏或恢复对应曲线。','Green shows net winnings, blue shows showdown winnings, red shows non-showdown winnings and orange shows all-in EV. Click a legend item to toggle its line.'),
-  action:pick('点净盈利数字，查看赢率、有效时长和抽水明细。拖动曲线框选一段手牌，再进入「手牌记录」逐手复盘。','Click net winnings for rates, active time and rake. Drag across the graph to select a range, then open Hand History to review those hands.'),
+  action:pick('曲线下方可按级别、位置、月份和平台查看明细。点某行筛选，也可拖动曲线选区复盘。','Compare stakes, positions, months and rooms under the chart. Select a row to filter or drag on the chart to review a range.'),
   note:pick('基础和 Extra 按个人净出资占比分摊。净盈利已扣除抽水。','Base and Extra rake are allocated by net contribution. Net winnings already include rake.'),
   route:'/overview'
  },
@@ -79,7 +79,7 @@ const tour=[
  ['flow','/research/lines','快捷筛选','Quick filters','试一次 BB 对 BTN 的 3-Bet','Try BB vs BTN 3-bets',
   '在「快捷筛选」选盲位预设，或手动选我方 BB、开池 BTN、翻前 3-Bet。先看机会数，再看命中和频率。','Choose a blind preset, or set our seat to BB, opener to BTN and select 3-Bet preflop. Compare opportunities with hits and frequency.',
   '选择「全部」取消场景限制。翻后试试 vs C-Bet，限定 IP 或 OOP，再按下注前底池百分比自定义区间。大库选好后点查询。','All clears the spot. Try vs C-Bet postflop, select IP or OOP and enter a range as a percentage of the pot before the bet. Run the query explicitly on large libraries.',
-  '标准六人桌，翻后限加注后单挑。位置可多选，IP/OOP 按翻后相对行动顺序判断。','Standard six-handed games, raised heads-up pots postflop. Select multiple seats. IP/OOP follows postflop order.','quick'],
+  'GG 支持六人桌，WPK / PokerStars 支持 2–9 人。ST 是抓盲，翻前最后行动。翻后限加注后单挑，按翻后顺序判断 IP/OOP。','GG covers six-handed games. WPK / PokerStars covers 2–9 seats. ST closes preflop. Postflop uses raised heads-up pots. IP/OOP follows postflop order.','quick'],
  ['sliders','/research/lines','手动线路','Manual lines','逐街搭出一条行动线','Build a decision sequence',
   '在「手动线路」载入 X-XC33-D75。目标是河牌领打，观察转牌面对下注时的牌力，从转牌跟注开始计算动作收益。','Load X-XC33-D75 in Manual lines. Target the river lead, observe the hand facing the turn bet and count action profit from the turn call.',
   '运行分析，查看转牌牌力与河牌变化的交叉表。切换格内指标，点格子核对手牌。编辑步骤时可设置多个尺寸区间、加注倍数、剩余 SPR 和全下。','Run the line to compare turn hands by river change. Switch metrics and click any populated cell for hands. Edit a step to set multiple ranges, raise multiples, remaining SPR or all-in status.',

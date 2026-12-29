@@ -27,6 +27,15 @@ hr{border:0;border-top:1px solid var(--stroke);width:100%}summary{cursor:pointer
 .scope-tag .scope-edit{padding:4px 7px 4px 10px;white-space:normal;overflow-wrap:anywhere;text-align:left;border-radius:7px 0 0 7px}
 .scope-tag .scope-remove{color:inherit;width:28px;height:auto;min-height:27px;border-left:1px solid #74462c25;border-radius:0 7px 7px 0}
 .scope-tag .scope-remove:hover{background-color:var(--light);color:var(--loss)}
+.cash-repair{display:grid;gap:10px;min-width:0;padding:14px 16px;border:1px solid var(--stroke);border-radius:12px;background:var(--soft);overflow-wrap:anywhere}
+.cash-status:not(:empty){display:grid;gap:10px;min-width:0;padding-top:12px;border-top:1px solid var(--stroke);font-variant-numeric:tabular-nums}
+.cash-status:empty,.cash-rows:empty{display:none}
+.cash-status progress{flex:1;height:9px;accent-color:var(--accent)}
+.cash-counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:8px}
+.cash-counts span{display:flex;flex-direction:column;justify-content:space-between;gap:4px;padding:9px 10px;background:var(--panel);border-radius:8px}
+.cash-counts b{font-size:18px}
+.cash-reason{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding-top:6px;font-size:12px;color:var(--body);overflow-wrap:anywhere}
+.cash-reason b{font-variant-numeric:tabular-nums;flex-shrink:0}
 .lib-list{max-height:34vh;overflow:auto}
 .lib-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--stroke)}
 .lib-row:first-child{padding-top:0}

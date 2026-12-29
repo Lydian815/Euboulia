@@ -222,6 +222,12 @@
 .rp-chip{z-index:3}
 @media(max-height:850px){.rp-table{height:460px}.rp-stage .rp-seat{font-size:12px}.rp-stage .rp-center .rp-cards i{height:41px}}
 @container(max-width:630px){.rp-stage .rp-seat{font-size:12px}.rp-stage .rp-bet::before{display:none}.rp-stage .rp-center strong{font-size:16px}}
+.rp .rp-streets{flex-wrap:wrap}
+.rp-runs,.rp-final-boards{display:grid;gap:5px}
+.rp-runs>div{display:flex;align-items:center;gap:5px}
+.rp-runs>div>span:first-child{font-size:13px;line-height:18px;width:18px;color:#174236;border-radius:50%;background:#daf0df}
+.rp-stage .rp-center .rp-runs .rp-cards i{width:clamp(25px,5cqw,37px);height:clamp(33px,5.75cqw,42px);font-size:clamp(15px,2.9cqw,21px)}
+.rp-runs .rp-cards em{font-size:clamp(10px,1.75cqw,13px);margin-left:1px}
 
 .la-audit{line-height:1.6}
 .la-audit p{margin:10px 0;font-size:14px}

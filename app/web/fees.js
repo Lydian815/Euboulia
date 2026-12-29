@@ -17,10 +17,18 @@ export function tableFees(raw){
  return {base,extra,rake:base==null||extra==null?null:base+extra,
          other:other.includes(null)?null:other.reduce((a,b)=>a+b,0)}
 }
-export function feePanel(raw,share){
+export const currencyMark=code=>({USD:'$',CNY:'¥',EUR:'€',GBP:'£','$':'$'})[code||'USD']||''
+export function feePanel(raw,share,detail={}){
+ const prefix=currencyMark(detail.currency)
  const f=tableFees(raw)
- const usd=v=>v==null?tr("未知"):'$'+(v/100).toFixed(2)
- const part=v=>v==null?tr("未知"):'$'+(v/100).toFixed(4).replace(/(\.\d{2}\d?)0$/,'$1').replace(/(\.\d{2})0$/,'$1')
+ if(detail.currency){
+  f.base=detail.rake==null?null:Math.round(detail.rake*100)
+  f.extra=detail.extra==null?null:Math.round(detail.extra*100)
+  f.rake=f.base==null||f.extra==null?null:f.base+f.extra
+  f.other=detail.fees==null||f.rake==null?null:Math.round(detail.fees*100)-f.rake
+ }
+ const usd=v=>v==null?tr("未知"):prefix+(v/100).toFixed(2)
+ const part=v=>v==null?tr("未知"):prefix+(v/100).toFixed(4).replace(/(\.\d{2}\d?)0$/,'$1').replace(/(\.\d{2})0$/,'$1')
  return `<section aria-label="${tr("个人分摊抽水")}">
  <div class="row"><strong>${tr("个人分摊")} ${share?part(share.base+share.extra):tr("未知")}</strong>
  <span>${tr("基础")} ${part(share?.base)}</span><span>Extra ${part(share?.extra)}</span>

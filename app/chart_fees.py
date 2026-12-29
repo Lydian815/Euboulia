@@ -10,7 +10,7 @@ FIELDS=('sd','ns','base','extra','baseUSD','extraUSD','covered','total','players
 
 @lru_cache(None)
 def lib():
-    dll=C.CDLL(str(Path(__file__).with_name('euquery_shares.dll')))
+    dll=C.CDLL(str(Path(__file__).with_name(fv.QUERY_LIBRARY)))
     fv.api(dll,'eq_unpack_shares',[fv.P,fv.U,fv.U,fv.P],fv.I)
     fv.api(dll,'eq_shares',[fv.P,fv.P,fv.P,fv.L,fv.P],fv.I)
     return dll
@@ -122,6 +122,14 @@ def sql_metrics(db,scope):
     return m
 
 def calculate(db,scope):
+    if getattr(db,'multi',False):
+        import results
+        sql,args=results.selection(scope)
+        row=db.execute(sql+"""SELECT sum(CASE WHEN showdown=1 THEN netbb END),
+                 sum(CASE WHEN showdown=0 THEN netbb END),sum(rake_share/bb),sum(extra_share/bb),
+                 NULL,NULL,count(f.hid),count(distinct c.hid),count(*),sum(ev/bb),count(ev),0
+                 FROM chosen c LEFT JOIN hand_facts f ON c.hid=f.hid AND c.seat=f.seat""",args).fetchone()
+        return dict(zip(FIELDS,[v or 0 for v in row]))
     try:
         result=metrics(db,scope)
         if result is not None:return result

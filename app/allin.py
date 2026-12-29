@@ -15,14 +15,16 @@ NAN=float('nan')
 def key(f,t):
     h=hashlib.sha256(TAG);h.update(f);h.update(t)
     return h.digest()
-def layers(paid,players,fees,play,names,board,info):
+def layers(paid,players,fees,play,names,board,info,*,wager=None,dead_ante=0):
     """Resolve only unambiguous single-board pot assignments.
     Never prorate fees or infer a side pot from total payout alone."""
-    amounts=sorted({paid[i] for i in players})
+    if wager is None:wager=paid
+    amounts=sorted({wager[i] for i in players})
     previous=0; pots=[]
     for top in amounts:
-        live=tuple(i for i in players if paid[i]>=top)
-        gross=sum(max(0,min(top,v)-previous) for v in paid.values())
+        live=tuple(i for i in players if wager[i]>=top)
+        gross=sum(max(0,min(top,v)-previous) for v in wager.values())
+        if previous==0:gross+=dead_ante
         if len(live)<2:return None
         pots.append((live,gross));previous=top
     if len(pots)>5 or '*** SECOND ' in play:return None
@@ -46,7 +48,7 @@ def layers(paid,players,fees,play,names,board,info):
     if info is not None:info['pots']=details
     return {i:v/100 for i,v in net.items()}
 
-def solve(raw,players,board,fees,info=None):
+def solve(raw,players,board,fees,info=None,*,cash_antes=False):
     """players = {showdown seat:(cards,net)}. Output values in USD."""
     play=raw.partition('*** SUMMARY ***')[0]
     names=store.dealt_names(play)
@@ -69,11 +71,23 @@ def solve(raw,players,board,fees,info=None):
     # cash-out risk payment is external to the pot and never added twice.
     if 'insurance' in play.lower():return unknown('insurance')
     if any(i not in paid for i in players) or min(paid.values())<0:return unknown('actions')
-    stake=[paid[i] for i in players]
-    if min(stake)<=0 or max(paid.values())>max(stake):
+    # Validated cash exports can charge one big blind ante on behalf of
+    # everyone. The ante belongs to the main pot, never to a side pot. Keep
+    # the full cost in paid so the BB's own net and the ledger stay correct.
+    wager=paid
+    dead_ante=0
+    if cash_antes:
+        antes=[(seat,d) for _,seat,verb,d,_,_ in moves if verb=='ante']
+        blinds=[seat for _,seat,verb,_,_,_ in moves if verb=='bb']
+        if len(antes)==1 and blinds==[antes[0][0]]:
+            seat,dead_ante=antes[0]
+            wager=paid.copy()
+            wager[seat]-=dead_ante
+    stake=[wager[i] for i in players]
+    if min(stake)<=0 or max(wager.values())>max(stake):
         return unknown('side')
     award=sum(x[1] for x in players.values())
-    cents=round(award*100)+sum(stake)
+    cents=round(award*100)+sum(paid[i] for i in players)
     drop=sum(store.money(v) for v in store.DROP.findall(play))
     if fees is None or cents<=0 or cents!=sum(paid.values())+drop-round(fees*100):
         return unknown('ledger')
@@ -86,7 +100,8 @@ def solve(raw,players,board,fees,info=None):
     side=len(set(stake))>1
     if side:
         if streets!={last} or drop:return unknown('side')
-        values=layers(paid,players,round(fees*100),play,names,face,info)
+        values=layers(paid,players,round(fees*100),play,names,face,info,
+                      wager=wager,dead_ante=dead_ante)
         if values is None:return unknown('side')
     else:
         shares=evmath.equity(hole,face)
@@ -96,9 +111,9 @@ def solve(raw,players,board,fees,info=None):
         info.update(stage=('preflop','flop','turn')[last],netPot=cents/100,paid={i:paid[i]/100 for i in players})
         if not side:info.update(shares=dict(zip(players,shares)))
     return values,('preflop','flop','turn')[last]
-def evaluate(raw,players,board,fees,info=None):
+def evaluate(raw,players,board,fees,info=None,*,cash_antes=False):
     if len(players)<2 or 'and is all-in' not in raw:return {},'regular'
-    try:return solve(raw,players,board,fees,info)
+    try:return solve(raw,players,board,fees,info,cash_antes=cash_antes)
     except (ValueError,KeyError,IndexError,OverflowError,TypeError):
         return {s:NAN for s in players},'invalid'
 def usd(c,i):

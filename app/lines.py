@@ -9,7 +9,7 @@ import line_cards
 from line_cards import texture, strength
 
 STREETS = ('preflop','flop','turn','river')
-POSITIONS = ('UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB')
+POSITIONS = ('UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','SB','BB','ST','BTN/ST')
 ACTIONS = ('fold','check','bet','raise','call')
 GROUPS = ('board_texture','made_hand','draw','position','starting_class','combo','pot_type','in_position','month','next_action')+tuple(line_cards.GROUPS)
 BASIS = ('decision_time','retrospective_known_hole_cards')
@@ -90,12 +90,13 @@ def evaluate(q,scope,seats,events,bb,drop=0):
     actions=[(i,x) for i,x in enumerate(events) if x['action'] in ACTIONS]
     roles={}
     if q.get('openers'):
-        if any(x['action']=='straddle' for x in events):return
+        live_blind=max((cents(x['total']) for x in events if x['action']=='straddle'),default=bb)
+        if live_blind!=bb and not scope.get('_multi'):return
         for _,x in actions:
             if x['street']!='preflop':break
             s=x['seat']
             if x['action']=='fold' and s not in roles.values():continue
-            if x['action']=='raise' and not roles and cents(x['total'])>=2*bb:roles['opener']=s
+            if x['action']=='raise' and not roles and cents(x['total'])>=2*live_blind:roles['opener']=s
             elif x['action']=='call' and len(roles)==1 and s!=roles['opener']:roles['caller']=s
             else:return
         if len(roles)!=2:return
@@ -167,7 +168,9 @@ def evaluate(q,scope,seats,events,bb,drop=0):
                     acted_at=None
                     streetpaid.clear()
                 if act not in ('ante','fold','check'):streetpaid[t]+=delta
-                if act=='straddle':straddle=True
+                if act=='straddle':
+                    straddle=True
+                    if scope.get('_multi'):last_size=streetpaid[t]
                 if act=='call' and previous=='preflop':limped=True
                 if streetpaid[t]>highest:
                     size=streetpaid[t]-highest
@@ -218,7 +221,7 @@ def evaluate(q,scope,seats,events,bb,drop=0):
                     if uncertain:return {'unverified':len(uncertain)}
                     return
             pot_type='straddled' if straddle else ('limped' if limped else 'unraised','single_raised','three_bet','four_bet_plus')[min(raised,3)]
-            order=['SB','BB','UTG','HJ','CO','BTN'] if len(seats)>2 else ['BB','SB','BTN']
+            order=['SB','BB','ST','UTG','UTG+1','UTG+2','LJ','HJ','CO','BTN','BTN/ST'] if len(seats)>2 else ['BB','SB','BTN']
             indices=[order.index(seats[t]['position']) for t in active if seats[t]['position'] in order]
             ip='unknown'
             if len(indices)==len(active):
@@ -375,6 +378,12 @@ def run(conn,scope,request,cancel=None,collect=None):
             args.append(json.dumps(sorted(wanted),separators=(',',':')))
             where=' WHERE '+' AND '.join(clause)
         eligible=None
+        if scope.get('_multi') and q.get('openers'):
+            # Heads-up roles require exactly one full open and no re-raise.
+            # Short raises can still be candidates, so replay all survivors.
+            eligible=conn.execute('SELECT count(*) FROM hands h'+where,args).fetchone()[0]
+            clause.append("h.kind='single_raised'")
+            where=' WHERE '+' AND '.join(clause)
         if scope.get('_packed'):
             proof=_admissible_layout(q,scope)
             if proof:

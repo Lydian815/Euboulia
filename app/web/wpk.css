@@ -1,0 +1,38 @@
+.wpk-entry{min-height:44px;flex-wrap:wrap}
+.wpk-entry b{font-size:14px}
+.wpk-entry small{color:var(--body)}
+.wpk-info{border-left:3px solid var(--accent);padding:1px 0 1px 13px;color:var(--body)}
+.wpk-info .ico,.wpk-info b{color:var(--accent)}
+.wpk-info p{margin:4px 0}
+.wpk .wpk-pick,.wpk .wpk-run{align-items:flex-end}
+.wpk .btn{min-height:36px}
+.wpk-tabs{border-top:1px solid var(--stroke);padding-top:16px;scroll-margin-top:15px}
+.wpk .notice{padding:11px 14px}
+.wpk-result .row{margin:5px 0;column-gap:18px;row-gap:2px}
+.wpk-result b,.wpk-line b{color:var(--ink)}
+.wpk-result details{margin-top:5px}
+.wpk-detail,.wpk #wpk-output,.wpk #wpk-list{overflow-wrap:anywhere}
+#wpk-progress div{flex:1 1 265px}
+.wpk-empty{display:flex;flex-direction:column;align-items:center;gap:10px;color:var(--muted);background:var(--soft);padding:28px;border-radius:10px}
+.wpk-line{display:grid;grid-template-columns:minmax(0,1fr) 20% 22% 14px;align-items:center;gap:8px;width:100%;padding:9px 12px;text-align:right;color:var(--body)}
+.wpk-issues .wpk-line{grid-template-columns:minmax(0,1fr) auto 14px}
+.wpk-line span:first-child{text-align:left;min-width:0}
+.wpk-line small,.wpk-line b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wpk-line small{margin-top:2px}
+.wpk-rows>div.wpk-line{background:var(--soft);border-radius:8px;color:var(--muted);font-size:12px}
+.wpk-line .ico{color:var(--muted)}
+button.wpk-line{--cap:none;--foot:none;--rim:none;--travel:1px;border-bottom:1px solid var(--stroke);white-space:normal;overflow-wrap:anywhere}
+.wpk .wpk-search select{flex:0 1 155px}
+.wpk-search small{min-width:65px;text-align:right}
+@media(max-width:590px){
+ .wpk-entry small{display:none}
+ .wpk-pick label{flex-basis:100%}
+ .wpk-pick .btn,.wpk-run .btn{flex:1}
+ .wpk-run label{flex-basis:45%}
+ .wpk-tabs .periods button{padding-inline:8px}
+ .wpk-line{padding:9px 5px;gap:4px;font-size:12px}
+ .wpk-line small{white-space:normal;overflow-wrap:anywhere}
+ .wpk-issues small{white-space:nowrap}
+ .wpk .wpk-search select{flex-basis:120px}
+ .wpk-search small{flex-basis:100%;text-align:left}
+}
