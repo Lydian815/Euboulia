@@ -18,14 +18,14 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Build, relocate and test
         run: |
           test "$(uname -m)" = "${{ matrix.arch }}"
           bash tools/package-macos.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: Euboulia-macOS-${{ matrix.arch }}
           path: out/Euboulia-macOS-${{ matrix.arch }}.zip

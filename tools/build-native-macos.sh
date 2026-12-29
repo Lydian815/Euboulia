@@ -20,13 +20,13 @@ fi
 flags=(-O2 -fPIC -fvisibility=hidden -ffp-contract=off -isysroot "$sdk" -I"$zstd/include")
 # SQLite resolves its extension API from the calling connection. Do not
 # link a second SQLite library or assume Python uses the system SQLite.
-if [[ ! -f "$sdk/usr/include/sqlite3ext.h" ]]; then
-    if ! sqlite=$(brew --prefix sqlite) || [[ ! -f "$sqlite/include/sqlite3ext.h" ]]; then
-        brew install sqlite
-        sqlite=$(brew --prefix sqlite)
-    fi
-    flags+=(-I"$sqlite/include")
+# Apple's SDK header may disable the extension API macros entirely.
+# Use upstream SQLite headers even when the SDK ships sqlite3ext.h.
+if ! sqlite=$(brew --prefix sqlite) || [[ ! -f "$sqlite/include/sqlite3ext.h" ]]; then
+    brew install sqlite
+    sqlite=$(brew --prefix sqlite)
 fi
+flags=(-I"$sqlite/include" "${flags[@]}")
 
 # Prefer static linkage. If a Homebrew build only supplies the shared
 # library, ship a local copy and link to its relative install name.

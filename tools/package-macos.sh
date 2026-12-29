@@ -25,7 +25,11 @@ py="$resources/python/bin/python3.14"
 cp app/*.py app/*.eqt README.md LICENSE CASH-FORMATS.md "$app/"
 cp -R app/web "$app/"
 bash tools/build-native-macos.sh "$app"
-cp "$(brew --prefix zstd)/LICENSE" "$app/ZSTD-LICENSE.txt"
+zstd=$(brew --prefix zstd)
+for license in "$zstd/LICENSE" "$zstd/LICENSE.txt" "$zstd/LICENSE.md"; do
+    if [[ -f "$license" ]]; then cp "$license" "$app/ZSTD-LICENSE.txt"; break; fi
+done
+test -s "$app/ZSTD-LICENSE.txt"
 xcrun clang -Wall -Wextra -Os tools/macos-launch.c -o "$bundle/Contents/MacOS/Euboulia"
 
 icons="$tmp/Euboulia.iconset"

@@ -97,7 +97,7 @@ def main():
     live=home/'session.url'
     browser='--no-browser' not in sys.argv
     with (home/'session.lock').open('a+b') as lock:
-        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:fcntl.flock(lock.fileno(),fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:
             for _ in range(120):
                 try:link=live.read_text('ascii').strip()
