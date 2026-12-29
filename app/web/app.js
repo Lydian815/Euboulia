@@ -68,6 +68,8 @@ export async function api(op,body={},signal){
  }finally{signal?.removeEventListener('abort',cancel)}
 }
 export function dialog(title,html,footer='',wide=false){
+ // A narrow sidebar must not consume the first click inside the dialog.
+ if(innerWidth<=760&&!S.fold){S.fold=true;$('.layout')?.classList.add('folded')}
  const p=document.createElement('div')
  p.className='shade'
  p.innerHTML=`<section class="drawer ${wide?'wide':''}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><header>${dialogStack.length?ib('close','left',tr("返回上一层")):''}<h2>${esc(title)}</h2><span class="spacer"></span>${ib('close','close',tr("关闭"))}</header><div class="drawbody">${html}</div>${footer?`<footer class="row">${footer}</footer>`:''}</section>`
